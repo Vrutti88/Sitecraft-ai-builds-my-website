@@ -201,7 +201,7 @@ class IngestionService
     }
 
     /**
-     * Search the web using Gemini Search Grounding plus DuckDuckGo HTML fallback.
+     * Search the web using Gemini Search Grounding plus Bing RSS / DuckDuckGo fallbacks.
      */
     public function ingestWebSearch(Project $project, string $businessName, string $city, array $hints = []): void
     {
@@ -209,12 +209,21 @@ class IngestionService
             return;
         }
 
+        $query = trim($businessName.' '.$city);
         $geminiResult = $this->gemini->searchBusinessOnWeb($businessName, $city, $hints);
-        $ddgSnippets = $this->searchDuckDuckGo(trim($businessName.' '.$city));
+        $bingSnippets = $this->searchBingRss($query);
+        $ddgSnippets = empty($bingSnippets) ? $this->searchDuckDuckGo($query) : [];
 
         $parts = [];
         if (! empty($geminiResult['raw_text'])) {
             $parts[] = "Gemini Live Web Search Results:\n".$geminiResult['raw_text'];
+        }
+        if (! empty($bingSnippets)) {
+            $lines = array_map(
+                fn ($item) => "- {$item['title']} ({$item['url']}): {$item['snippet']}",
+                $bingSnippets
+            );
+            $parts[] = "Web Search Snippets:\n".implode("\n", $lines);
         }
         if (! empty($ddgSnippets)) {
             $lines = array_map(
@@ -238,6 +247,7 @@ class IngestionService
             'extracted_text' => $combinedText ?: null,
             'metadata' => [
                 'grounding_urls' => $geminiResult['grounding_urls'] ?? [],
+                'bing_results' => $bingSnippets,
                 'ddg_results' => $ddgSnippets,
             ],
         ]);
@@ -280,6 +290,53 @@ class IngestionService
                 'status' => 'failed',
                 'status_message' => 'Could not parse PDF: '.$e->getMessage(),
             ]);
+        }
+    }
+
+    private function searchBingRss(string $query): array
+    {
+        try {
+            $response = Http::timeout(8)
+                ->withHeaders([
+                    'User-Agent' => 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+                ])
+                ->get('https://www.bing.com/search', [
+                    'q' => $query,
+                    'format' => 'rss',
+                ]);
+
+            if ($response->failed()) {
+                return [];
+            }
+
+            libxml_use_internal_errors(true);
+            $xml = simplexml_load_string((string) $response->body());
+            libxml_clear_errors();
+
+            if (! $xml || ! isset($xml->channel->item)) {
+                return [];
+            }
+
+            $results = [];
+            foreach ($xml->channel->item as $item) {
+                if (count($results) >= 6) {
+                    break;
+                }
+                $title = trim((string) $item->title);
+                $url = trim((string) $item->link);
+                $snippet = trim((string) $item->description);
+                if ($title !== '' && $url !== '') {
+                    $results[] = [
+                        'title' => $title,
+                        'url' => $url,
+                        'snippet' => $snippet,
+                    ];
+                }
+            }
+
+            return $results;
+        } catch (\Throwable) {
+            return [];
         }
     }
 

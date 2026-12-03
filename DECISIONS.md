@@ -11,7 +11,7 @@
    - Every extracted fact is stored in `project_facts` with a `source_id` and `source_label`. Ambiguities (duplicate businesses, conflicting sources, blocked social URLs, missing essentials) are persisted in `project_clarifications` and surfaced to the owner before generation.
 
 3. **Zero-Extra-Key Web Search + Multimodal Price List Reading**
-   - Uses Gemini (`gemini-2.5-flash`) with `google_search` grounding plus a DuckDuckGo HTML fallback in `IngestionService` so live web search works out of the box with a single `GEMINI_API_KEY`.
+   - Uses Gemini (`gemini-3.5-flash-lite`) with `google_search` grounding plus Bing RSS and DuckDuckGo HTML fallbacks in `IngestionService` so live web search works out of the box with a single `GEMINI_API_KEY` (even on free-tier keys where Google Search Grounding has zero quota).
    - Uploaded PDFs are parsed locally with `smalot/pdfparser`, while uploaded menu/price-list photos are transcribed using Gemini Vision (`inlineData`). Any image URLs placed in generated sections are validated against `project_assets` in MySQL so the model can never inject unverified external stock URLs.
 
 4. **Graceful Degradation for Anti-Scraping Social Sites**

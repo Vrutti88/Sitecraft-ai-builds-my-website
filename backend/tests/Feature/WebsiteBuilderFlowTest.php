@@ -30,6 +30,7 @@ class WebsiteBuilderFlowTest extends TestCase
 
         Http::fake([
             'https://instagram.com/*' => Http::response('Log in to Instagram', 403),
+            'https://www.bing.com/*' => Http::response('<rss><channel></channel></rss>', 200),
             'https://html.duckduckgo.com/*' => Http::response('<html><body></body></html>', 200),
         ]);
 

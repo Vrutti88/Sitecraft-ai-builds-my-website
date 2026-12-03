@@ -16,7 +16,7 @@ A Laravel REST API + React + Tailwind CSS + MySQL application that turns whateve
 - **Backend:** Laravel 13 (PHP 8.6) REST API + SSR public site rendering (`/site/{slug}`)
 - **Database:** MySQL (normalized tables: `projects`, `project_sources`, `project_assets`, `project_facts`, `project_clarifications`, `website_sections`)
 - **Frontend:** React + Vite + Tailwind CSS
-- **AI:** Google Gemini (`gemini-2.5-flash`) with Google Search Grounding + Multimodal Vision (for photos and price-list images)
+- **AI:** Google Gemini (`gemini-3.5-flash-lite`) with Google Search Grounding + Multimodal Vision (for photos and price-list images)
 - **PDF Extraction:** `smalot/pdfparser`
 
 ## Project Structure
@@ -70,7 +70,7 @@ DB_USERNAME=root
 DB_PASSWORD=your_mysql_password
 
 GEMINI_API_KEY=your_gemini_api_key
-GEMINI_MODEL=gemini-2.5-flash
+GEMINI_MODEL=gemini-3.5-flash-lite
 ```
 
 Run migrations and start the Laravel API server:

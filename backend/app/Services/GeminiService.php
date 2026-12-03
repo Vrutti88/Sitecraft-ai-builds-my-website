@@ -16,7 +16,7 @@ class GeminiService
     public function __construct()
     {
         $this->apiKey = (string) config('services.gemini.key', '');
-        $this->model = (string) config('services.gemini.model', 'gemini-2.5-flash');
+        $this->model = (string) config('services.gemini.model', 'gemini-3.5-flash-lite');
     }
 
     public function isConfigured(): bool
