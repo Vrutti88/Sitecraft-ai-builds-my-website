@@ -1,5 +1,23 @@
-import { Check, Copy, ExternalLink, Eye, EyeOff, Monitor, RefreshCw, Smartphone } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import confetti from 'canvas-confetti';
+import {
+  ArrowLeft,
+  Check,
+  ChevronDown,
+  ChevronRight,
+  Copy,
+  ExternalLink,
+  Eye,
+  EyeOff,
+  Monitor,
+  Plus,
+  Rocket,
+  Save,
+  ShieldCheck,
+  Smartphone,
+  Sparkles,
+  Trash2,
+} from 'lucide-react';
+import { useState } from 'react';
 import { api } from '../api/client';
 import SitePreviewFrame from './SitePreviewFrame';
 
@@ -10,31 +28,34 @@ const PALETTES = [
   { key: 'slate', label: 'Slate', swatch: '#1E293B' },
 ];
 
-export default function StudioEditor({ project, onProjectUpdated }) {
+export default function StudioEditor({
+  project,
+  onProjectUpdated,
+  onBackToVerify,
+  onNewProject,
+}) {
   const sections = project.sections || [];
   const [selectedId, setSelectedId] = useState(sections[0]?.id || null);
-  const [draftContent, setDraftContent] = useState({});
-  const [regenPrompt, setRegenPrompt] = useState('');
+  const [draftsBySectionId, setDraftsBySectionId] = useState({});
+  const [regenPrompts, setRegenPrompts] = useState({});
   const [slugInput, setSlugInput] = useState(project.slug || '');
   const [viewport, setViewport] = useState('desktop');
-  const [isSaving, setIsSaving] = useState(false);
-  const [isRegenerating, setIsRegenerating] = useState(false);
+  const [savingSectionId, setSavingSectionId] = useState(null);
+  const [regeneratingSectionId, setRegeneratingSectionId] = useState(null);
   const [isPublishing, setIsPublishing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
 
-  const activeSection = sections.find((s) => s.id === selectedId) || sections[0] || null;
+  const activeSection =
+    sections.find((s) => s.id === selectedId) || sections[0] || null;
 
-  useEffect(() => {
-    if (activeSection) {
-      setDraftContent(structuredClone(activeSection.content || {}));
-    }
-  }, [activeSection?.id, activeSection?.version]);
+  const getSectionContent = (sec) =>
+    draftsBySectionId[sec.id] ?? sec.content ?? {};
 
-  useEffect(() => {
-    setSlugInput(project.slug || '');
-  }, [project.slug]);
+  const setSectionContent = (secId, nextContent) => {
+    setDraftsBySectionId((prev) => ({ ...prev, [secId]: nextContent }));
+  };
 
   const notify = (msg) => {
     setFeedback(msg);
@@ -43,7 +64,10 @@ export default function StudioEditor({ project, onProjectUpdated }) {
 
   const handleThemeChange = async (patch) => {
     setError('');
-    const nextTheme = { ...(project.theme || { palette: 'stone', font: 'serif' }), ...patch };
+    const nextTheme = {
+      ...(project.theme || { palette: 'stone', font: 'serif' }),
+      ...patch,
+    };
     try {
       const res = await api.updateSettings(project.id, { theme: nextTheme });
       onProjectUpdated(res.project);
@@ -56,9 +80,12 @@ export default function StudioEditor({ project, onProjectUpdated }) {
     if (!slugInput.trim() || slugInput.trim() === project.slug) return;
     setError('');
     try {
-      const res = await api.updateSettings(project.id, { slug: slugInput.trim() });
+      const res = await api.updateSettings(project.id, {
+        slug: slugInput.trim(),
+      });
       onProjectUpdated(res.project);
-      notify('Public URL updated.');
+      setSlugInput(res.project.slug || '');
+      notify('URL slug updated.');
     } catch (err) {
       setError(err.message);
     }
@@ -76,51 +103,69 @@ export default function StudioEditor({ project, onProjectUpdated }) {
     }
   };
 
-  const handleSaveSection = async () => {
-    if (!activeSection) return;
+  const handleSaveSection = async (section) => {
     setError('');
-    setIsSaving(true);
+    setSavingSectionId(section.id);
     try {
-      const res = await api.updateSection(project.id, activeSection.id, {
-        content: draftContent,
+      const res = await api.updateSection(project.id, section.id, {
+        content: getSectionContent(section),
+      });
+      setDraftsBySectionId((prev) => {
+        const next = { ...prev };
+        delete next[section.id];
+        return next;
       });
       onProjectUpdated(res.project);
-      notify(`${activeSection.title} saved.`);
+      notify(`${section.title} saved.`);
     } catch (err) {
       setError(err.message);
     } finally {
-      setIsSaving(false);
+      setSavingSectionId(null);
     }
   };
 
-  const handleRegenerate = async () => {
-    if (!activeSection) return;
+  const handleRegenerate = async (section) => {
     setError('');
-    setIsRegenerating(true);
+    setSelectedId(section.id);
+    setRegeneratingSectionId(section.id);
     try {
+      const instruction = (regenPrompts[section.id] || '').trim() || null;
       const res = await api.regenerateSection(
         project.id,
-        activeSection.id,
-        regenPrompt.trim() || null
+        section.id,
+        instruction
       );
+      setDraftsBySectionId((prev) => {
+        const next = { ...prev };
+        delete next[section.id];
+        return next;
+      });
+      setRegenPrompts((prev) => ({ ...prev, [section.id]: '' }));
       onProjectUpdated(res.project);
-      setRegenPrompt('');
-      notify(`${activeSection.title} regenerated.`);
+      notify(`${section.title} regenerated.`);
     } catch (err) {
       setError(err.message);
     } finally {
-      setIsRegenerating(false);
+      setRegeneratingSectionId(null);
     }
   };
 
-  const handlePublishToggle = async () => {
+  const handlePublishToggle = async (targetPublish) => {
     setError('');
     setIsPublishing(true);
     try {
-      const targetPublish = project.status !== 'published';
       const res = await api.publishWebsite(project.id, targetPublish);
       onProjectUpdated(res.project);
-      notify(targetPublish ? 'Website is now live!' : 'Website unpublished.');
+      if (targetPublish) {
+        confetti({
+          particleCount: 60,
+          spread: 65,
+          origin: { x: 0.88, y: 0.08 },
+        });
+        notify('Published live!');
+      } else {
+        notify('Moved back to Draft.');
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -128,271 +173,373 @@ export default function StudioEditor({ project, onProjectUpdated }) {
     }
   };
 
-  const publicUrl = `${window.location.origin}/site/${project.slug}`;
-  const previewUrl = `/site/${project.slug}${project.status === 'published' ? '' : '?preview=1'}`;
+  const liveSitePath = `/site/${project.slug}${project.status === 'published' ? '' : '?preview=1'}`;
+  const realPublicUrl = `${window.location.origin}/site/${project.slug}`;
 
   const copyPublicUrl = () => {
-    navigator.clipboard.writeText(publicUrl);
+    navigator.clipboard.writeText(realPublicUrl);
     setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
+    setTimeout(() => setCopied(false), 2000);
   };
 
-  // Create a live preview project reflecting unsaved draftContent for activeSection
+  // Reflect unsaved sidebar edits live in the right-hand browser canvas
   const previewProject = {
     ...project,
-    sections: sections.map((s) =>
-      s.id === activeSection?.id ? { ...s, content: draftContent } : s
-    ),
+    sections: sections.map((s) => ({
+      ...s,
+      content: getSectionContent(s),
+    })),
   };
 
   const photos = (project.assets || []).filter((a) => a.asset_kind === 'photo');
 
   return (
-    <div className="mx-auto max-w-[1440px] px-4 py-5 sm:px-6">
-      {/* Studio Action Bar */}
-      <div className="mb-5 flex flex-wrap items-center justify-between gap-4 rounded-lg border border-[#E5E1D8] bg-white px-4 py-3">
-        <div className="flex flex-wrap items-center gap-4">
-          <div className="flex items-center gap-2">
+    <div className="flex h-screen flex-col overflow-hidden bg-zinc-50 text-zinc-950">
+      {/* Studio Top Bar (h-14) */}
+      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-zinc-200 bg-white px-4 sm:px-5">
+        {/* Left: Back + Business Name + Draft/Live Badge */}
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            type="button"
+            onClick={onBackToVerify}
+            title="Back to Fact Verification"
+            className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-md border border-zinc-200 bg-white text-zinc-600 transition hover:border-zinc-300 hover:bg-zinc-50 hover:text-zinc-950"
+          >
+            <ArrowLeft className="h-4 w-4" />
+          </button>
+
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="truncate text-sm font-semibold tracking-tight text-zinc-950">
+              {project.business_name || 'Untitled Business'}
+            </span>
             <span
-              className={`h-2 w-2 rounded-full ${
-                project.status === 'published' ? 'bg-[#15803D]' : 'bg-[#D97706]'
+              className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[10px] font-medium uppercase ${
+                project.status === 'published'
+                  ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
+                  : 'border-zinc-200 bg-zinc-50 text-zinc-600'
               }`}
-            />
-            <span className="text-xs font-medium text-[#18181B]">
-              {project.status === 'published' ? 'Published' : 'Draft'}
+            >
+              <span
+                className={`h-1.5 w-1.5 rounded-full ${
+                  project.status === 'published' ? 'bg-emerald-500' : 'bg-amber-500'
+                }`}
+              />
+              {project.status === 'published' ? 'Live' : 'Draft'}
             </span>
           </div>
+        </div>
 
-          <div className="flex items-center gap-1.5 border-l border-[#E5E1D8] pl-4">
-            <span className="text-xs text-[#71717A]">Palette</span>
+        {/* Center: Desktop / Mobile Viewport Toggle */}
+        <div className="flex items-center gap-1 rounded-lg border border-zinc-200 bg-zinc-50 p-0.5">
+          <button
+            type="button"
+            onClick={() => setViewport('desktop')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+              viewport === 'desktop'
+                ? 'bg-white text-zinc-950 ring-1 ring-zinc-200'
+                : 'text-zinc-500 hover:text-zinc-950'
+            }`}
+          >
+            <Monitor className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Desktop</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setViewport('mobile')}
+            className={`inline-flex items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium transition ${
+              viewport === 'mobile'
+                ? 'bg-white text-zinc-950 ring-1 ring-zinc-200'
+                : 'text-zinc-500 hover:text-zinc-950'
+            }`}
+          >
+            <Smartphone className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Mobile</span>
+          </button>
+        </div>
+
+        {/* Right: Theme + Publish Live / Copyable Public URL Pill */}
+        <div className="flex items-center gap-2.5">
+          {feedback && (
+            <span className="hidden font-mono text-[11px] font-medium text-emerald-700 md:inline">
+              {feedback}
+            </span>
+          )}
+
+          {/* Theme Palette & Font */}
+          <div className="hidden items-center gap-1.5 border-r border-zinc-200 pr-2.5 lg:flex">
             {PALETTES.map((pal) => {
               const active = (project.theme?.palette || 'stone') === pal.key;
               return (
                 <button
                   key={pal.key}
                   type="button"
-                  title={pal.label}
+                  title={`${pal.label} palette`}
                   onClick={() => handleThemeChange({ palette: pal.key })}
-                  className={`h-5 w-5 rounded-full border transition ${
-                    active ? 'ring-2 ring-[#18181B] ring-offset-1' : 'border-[#D4D0C5]'
+                  className={`h-4 w-4 rounded-full border transition ${
+                    active
+                      ? 'ring-2 ring-zinc-900 ring-offset-1'
+                      : 'border-zinc-300 hover:scale-105'
                   }`}
                   style={{ backgroundColor: pal.swatch }}
                 />
               );
             })}
-          </div>
-
-          <div className="flex items-center gap-1 rounded border border-[#E5E1D8] bg-[#FAF9F6] p-0.5">
-            {['serif', 'sans'].map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => handleThemeChange({ font: f })}
-                className={`rounded px-2 py-0.5 text-xs capitalize ${
-                  (project.theme?.font || 'serif') === f
-                    ? 'bg-white font-medium text-[#18181B] shadow-2xs'
-                    : 'text-[#71717A]'
-                }`}
-              >
-                {f}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <span className="font-mono-code text-xs text-[#71717A]">/site/</span>
-            <input
-              type="text"
-              value={slugInput}
-              onChange={(e) => setSlugInput(e.target.value)}
-              onBlur={handleSlugSave}
-              onKeyDown={(e) => e.key === 'Enter' && handleSlugSave()}
-              className="font-mono-code w-40 rounded border border-[#E5E1D8] bg-[#FAF9F6] px-2 py-1 text-xs text-[#18181B] focus:border-[#18181B] focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {feedback && (
-            <span className="text-xs font-medium text-[#15803D]">{feedback}</span>
-          )}
-
-          <div className="flex items-center rounded border border-[#E5E1D8] bg-[#FAF9F6] p-0.5">
             <button
               type="button"
-              onClick={() => setViewport('desktop')}
-              className={`rounded p-1 ${viewport === 'desktop' ? 'bg-white text-[#18181B]' : 'text-[#71717A]'}`}
-              title="Desktop preview"
+              onClick={() =>
+                handleThemeChange({
+                  font: (project.theme?.font || 'serif') === 'serif' ? 'sans' : 'serif',
+                })
+              }
+              title="Toggle heading typography"
+              className="ml-1 rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-600 hover:border-zinc-300"
             >
-              <Monitor className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setViewport('mobile')}
-              className={`rounded p-1 ${viewport === 'mobile' ? 'bg-white text-[#18181B]' : 'text-[#71717A]'}`}
-              title="Mobile preview"
-            >
-              <Smartphone className="h-3.5 w-3.5" />
+              {project.theme?.font || 'serif'}
             </button>
           </div>
 
           <a
-            href={previewUrl}
+            href={liveSitePath}
             target="_blank"
             rel="noreferrer"
-            className="inline-flex items-center gap-1.5 rounded border border-[#E5E1D8] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] hover:border-[#18181B]"
+            title={project.status === 'published' ? 'Open live public page' : 'Open draft preview'}
+            className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:border-zinc-300 hover:text-zinc-950"
           >
             <ExternalLink className="h-3.5 w-3.5" />
-            <span>{project.status === 'published' ? 'Open live site' : 'Preview tab'}</span>
+            <span className="hidden md:inline">
+              {project.status === 'published' ? 'Open' : 'Preview'}
+            </span>
           </a>
 
-          {project.status === 'published' && (
+          {project.status === 'published' ? (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={copyPublicUrl}
+                title={`Click to copy live URL (${realPublicUrl})`}
+                className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-mono text-xs font-medium text-emerald-800 transition hover:bg-emerald-100"
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-emerald-500" />
+                <span className="max-w-[190px] truncate">
+                  websites.co.in/{project.slug}
+                </span>
+                {copied ? (
+                  <Check className="h-3.5 w-3.5 text-emerald-700" />
+                ) : (
+                  <Copy className="h-3.5 w-3.5 text-emerald-700" />
+                )}
+              </button>
+              <button
+                type="button"
+                disabled={isPublishing}
+                onClick={() => handlePublishToggle(false)}
+                className="rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-600 transition hover:border-zinc-300 hover:text-zinc-950"
+              >
+                Unpublish
+              </button>
+            </div>
+          ) : (
             <button
               type="button"
-              onClick={copyPublicUrl}
-              className="inline-flex items-center gap-1.5 rounded border border-[#E5E1D8] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] hover:border-[#18181B]"
+              disabled={isPublishing}
+              onClick={() => handlePublishToggle(true)}
+              className="inline-flex items-center gap-1.5 rounded-md bg-indigo-600 px-3.5 py-1.5 text-xs font-medium text-white transition hover:bg-indigo-700 disabled:opacity-50"
             >
-              {copied ? <Check className="h-3.5 w-3.5 text-[#15803D]" /> : <Copy className="h-3.5 w-3.5" />}
-              <span>{copied ? 'Copied' : 'Copy URL'}</span>
+              <Rocket className="h-3.5 w-3.5" />
+              <span>{isPublishing ? 'Publishing...' : 'Publish Live'}</span>
             </button>
           )}
-
-          <button
-            type="button"
-            disabled={isPublishing}
-            onClick={handlePublishToggle}
-            className={`rounded px-4 py-1.5 text-xs font-medium transition ${
-              project.status === 'published'
-                ? 'border border-[#E5E1D8] bg-[#FAF9F6] text-[#18181B] hover:border-[#18181B]'
-                : 'bg-[#18181B] text-white hover:bg-[#27272A]'
-            }`}
-          >
-            {isPublishing
-              ? 'Updating...'
-              : project.status === 'published'
-                ? 'Unpublish'
-                : 'Publish website'}
-          </button>
         </div>
-      </div>
+      </header>
 
       {error && (
-        <div className="mb-4 rounded-md border border-[#FECACA] bg-[#FEF2F2] px-4 py-2.5 text-sm text-[#991B1B]">
+        <div className="shrink-0 border-b border-red-200 bg-red-50 px-5 py-2 text-xs font-medium text-red-800">
           {error}
         </div>
       )}
 
-      {/* Split Workspace */}
-      <div className="grid gap-6 lg:grid-cols-12">
-        {/* Left Inspector */}
-        <aside className="space-y-4 lg:col-span-4">
-          <div className="rounded-lg border border-[#E5E1D8] bg-white p-3">
-            <div className="px-2 pb-2 text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
-              Sections
-            </div>
-            <div className="space-y-1">
-              {sections.map((sec) => {
-                const active = activeSection?.id === sec.id;
-                return (
-                  <div
-                    key={sec.id}
-                    className={`flex items-center justify-between rounded-md px-2.5 py-2 text-sm transition ${
-                      active ? 'bg-[#F4F3EE] font-medium text-[#18181B]' : 'text-[#52525B] hover:bg-[#FAF9F6]'
-                    }`}
-                  >
+      {/* Split-Screen Workspace */}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        {/* Left Sidebar (w-[380px]) */}
+        <aside className="flex w-full shrink-0 flex-col border-r border-zinc-200 bg-white md:w-[380px]">
+          <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-2.5">
+            <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
+              Website Sections ({sections.length})
+            </span>
+            <button
+              type="button"
+              onClick={onNewProject}
+              className="text-xs font-medium text-zinc-500 hover:text-zinc-950"
+            >
+              + New site
+            </button>
+          </div>
+
+          <div className="flex-1 space-y-3 overflow-y-auto p-3.5">
+            {sections.map((sec) => {
+              const isExpanded = activeSection?.id === sec.id;
+              const isDirty = Boolean(draftsBySectionId[sec.id]);
+              const isRegen = regeneratingSectionId === sec.id;
+              const isSave = savingSectionId === sec.id;
+              const sectionContent = getSectionContent(sec);
+
+              return (
+                <div
+                  key={sec.id}
+                  className={`rounded-xl border transition ${
+                    isExpanded
+                      ? 'border-zinc-300 bg-white'
+                      : 'border-zinc-200 bg-zinc-50/50 hover:border-zinc-300'
+                  }`}
+                >
+                  {/* Card Header */}
+                  <div className="flex items-center justify-between gap-2 px-3.5 py-2.5">
                     <button
                       type="button"
                       onClick={() => setSelectedId(sec.id)}
-                      className="flex-1 text-left"
+                      className="flex min-w-0 flex-1 items-center gap-2 text-left"
                     >
-                      <span>{sec.title}</span>
-                      <span className="ml-2 font-mono-code text-[10px] text-[#A1A1AA]">
+                      {isExpanded ? (
+                        <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                      ) : (
+                        <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-400" />
+                      )}
+                      <span className="truncate text-sm font-semibold tracking-tight text-zinc-950">
+                        {sec.title}
+                      </span>
+                      <span className="font-mono text-[10px] text-zinc-400">
                         v{sec.version}
                       </span>
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => handleToggleVisibility(sec)}
-                      title={sec.is_visible ? 'Hide section' : 'Show section'}
-                      className="rounded p-1 text-[#71717A] hover:text-[#18181B]"
-                    >
-                      {sec.is_visible ? <Eye className="h-3.5 w-3.5" /> : <EyeOff className="h-3.5 w-3.5" />}
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
 
-          {activeSection && (
-            <div className="rounded-lg border border-[#E5E1D8] bg-white p-4">
-              <div className="flex items-center justify-between border-b border-[#EFECE6] pb-3">
-                <div>
-                  <h2 className="text-sm font-semibold text-[#18181B]">
-                    Edit {activeSection.title}
-                  </h2>
-                  {activeSection.source_notes?.length > 0 && (
-                    <p className="mt-0.5 text-[11px] text-[#71717A]">
-                      Grounded in: {activeSection.source_notes.join(', ')}
-                    </p>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button
+                        type="button"
+                        disabled={isRegen}
+                        onClick={() => handleRegenerate(sec)}
+                        title="Regenerate this section with AI"
+                        className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2 py-1 text-[11px] font-medium text-indigo-600 transition hover:bg-indigo-100 disabled:opacity-50"
+                      >
+                        <Sparkles
+                          className={`h-3 w-3 ${isRegen ? 'animate-spin' : ''}`}
+                        />
+                        <span>{isRegen ? 'Working' : '✨ Regenerate'}</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleToggleVisibility(sec)}
+                        title={sec.is_visible ? 'Hide section' : 'Show section'}
+                        className="rounded-md p-1.5 text-zinc-400 transition hover:bg-zinc-100 hover:text-zinc-950"
+                      >
+                        {sec.is_visible ? (
+                          <Eye className="h-3.5 w-3.5" />
+                        ) : (
+                          <EyeOff className="h-3.5 w-3.5" />
+                        )}
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Verified Source Attribution */}
+                  {sec.source_notes?.length > 0 && (
+                    <div className="border-t border-zinc-100 px-3.5 py-1.5">
+                      <span className="inline-flex items-center gap-1 font-mono text-[10px] text-zinc-500">
+                        <ShieldCheck className="h-3 w-3 text-emerald-600" />
+                        Verified via: {sec.source_notes.join(', ')}
+                      </span>
+                    </div>
+                  )}
+
+                  {/* Expanded Section Fields */}
+                  {isExpanded && (
+                    <div className="space-y-3 border-t border-zinc-100 p-3.5">
+                      <SectionFieldsEditor
+                        sectionKey={sec.section_key}
+                        content={sectionContent}
+                        onChange={(next) => setSectionContent(sec.id, next)}
+                        photos={photos}
+                      />
+
+                      {/* AI Prompt Refinement Input */}
+                      <div className="rounded-lg border border-indigo-100 bg-indigo-50/40 p-2.5">
+                        <label className="block font-mono text-[10px] uppercase tracking-wider text-indigo-600">
+                          AI Section Instruction
+                        </label>
+                        <div className="mt-1.5 flex gap-1.5">
+                          <input
+                            type="text"
+                            value={regenPrompts[sec.id] || ''}
+                            onChange={(e) =>
+                              setRegenPrompts((prev) => ({
+                                ...prev,
+                                [sec.id]: e.target.value,
+                              }))
+                            }
+                            placeholder="e.g. Shorter, warmer tone..."
+                            className="flex-1 rounded-md border border-indigo-200 bg-white px-2.5 py-1 text-xs text-zinc-950 placeholder:text-zinc-400 focus:border-indigo-500 focus:outline-none"
+                          />
+                          <button
+                            type="button"
+                            disabled={isRegen}
+                            onClick={() => handleRegenerate(sec)}
+                            className="shrink-0 rounded-md bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white transition hover:bg-indigo-700 disabled:opacity-50"
+                          >
+                            {isRegen ? '...' : 'Apply'}
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center justify-end pt-1">
+                        <button
+                          type="button"
+                          disabled={isSave}
+                          onClick={() => handleSaveSection(sec)}
+                          className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium transition ${
+                            isDirty
+                              ? 'bg-zinc-900 text-white hover:bg-zinc-800'
+                              : 'border border-zinc-200 bg-white text-zinc-700 hover:border-zinc-300'
+                          }`}
+                        >
+                          <Save className="h-3 w-3" />
+                          <span>{isSave ? 'Saving...' : 'Save changes'}</span>
+                        </button>
+                      </div>
+                    </div>
                   )}
                 </div>
-                <button
-                  type="button"
-                  disabled={isSaving}
-                  onClick={handleSaveSection}
-                  className="rounded bg-[#18181B] px-3 py-1.5 text-xs font-medium text-white hover:bg-[#27272A] disabled:opacity-45"
-                >
-                  {isSaving ? 'Saving...' : 'Save changes'}
-                </button>
-              </div>
+              );
+            })}
+          </div>
 
-              <div className="mt-4 space-y-3.5">
-                <SectionFieldsEditor
-                  sectionKey={activeSection.section_key}
-                  content={draftContent}
-                  onChange={setDraftContent}
-                  photos={photos}
-                />
-              </div>
-
-              {/* Regenerate Single Section */}
-              <div className="mt-5 border-t border-[#EFECE6] pt-4">
-                <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#71717A]">
-                  Regenerate this section with AI
-                </label>
-                <div className="mt-2 flex gap-2">
-                  <input
-                    type="text"
-                    value={regenPrompt}
-                    onChange={(e) => setRegenPrompt(e.target.value)}
-                    placeholder="Optional: e.g. Make tone warmer / shorter"
-                    className="flex-1 rounded border border-[#E5E1D8] bg-[#FAF9F6] px-2.5 py-1.5 text-xs focus:border-[#18181B] focus:bg-white focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={isRegenerating}
-                    onClick={handleRegenerate}
-                    className="inline-flex shrink-0 items-center gap-1.5 rounded border border-[#18181B] bg-white px-3 py-1.5 text-xs font-medium text-[#18181B] hover:bg-[#FAF9F6] disabled:opacity-45"
-                  >
-                    <RefreshCw className={`h-3.5 w-3.5 ${isRegenerating ? 'animate-spin' : ''}`} />
-                    <span>{isRegenerating ? 'Working...' : 'Regenerate'}</span>
-                  </button>
-                </div>
-              </div>
+          {/* Slug / URL Settings Footer */}
+          <div className="border-t border-zinc-200 bg-zinc-50 px-3.5 py-2.5">
+            <div className="flex items-center gap-1.5">
+              <span className="font-mono text-[11px] text-zinc-500">
+                Slug:
+              </span>
+              <input
+                type="text"
+                value={slugInput}
+                onChange={(e) => setSlugInput(e.target.value)}
+                onBlur={handleSlugSave}
+                onKeyDown={(e) => e.key === 'Enter' && handleSlugSave()}
+                className="min-w-0 flex-1 rounded border border-zinc-200 bg-white px-2 py-1 font-mono text-[11px] text-zinc-900 focus:border-zinc-900 focus:outline-none"
+              />
             </div>
-          )}
+          </div>
         </aside>
 
-        {/* Right Live Preview */}
-        <div className="lg:col-span-8">
+        {/* Right Live Preview Canvas */}
+        <main className="flex-1 overflow-y-auto bg-zinc-50 p-4 sm:p-6 lg:p-8">
           <SitePreviewFrame
             project={previewProject}
             selectedSectionKey={activeSection?.section_key}
             onSelectSection={(id) => setSelectedId(id)}
             viewport={viewport}
+            regeneratingSectionId={regeneratingSectionId}
           />
-        </div>
+        </main>
       </div>
     </div>
   );
@@ -404,17 +551,35 @@ function SectionFieldsEditor({ sectionKey, content, onChange, photos }) {
   if (sectionKey === 'hero') {
     return (
       <>
-        <Input label="Eyebrow" value={content.eyebrow || ''} onChange={(v) => setField('eyebrow', v)} />
-        <Input label="Headline" value={content.headline || ''} onChange={(v) => setField('headline', v)} />
-        <Textarea label="Subheadline" value={content.subheadline || ''} onChange={(v) => setField('subheadline', v)} />
-        <Input label="Primary CTA label" value={content.primary_cta_label || ''} onChange={(v) => setField('primary_cta_label', v)} />
+        <Input
+          label="Eyebrow"
+          value={content.eyebrow || ''}
+          onChange={(v) => setField('eyebrow', v)}
+        />
+        <Input
+          label="Headline"
+          value={content.headline || ''}
+          onChange={(v) => setField('headline', v)}
+        />
+        <Textarea
+          label="Subheadline"
+          value={content.subheadline || ''}
+          onChange={(v) => setField('subheadline', v)}
+        />
+        <Input
+          label="Primary CTA Label"
+          value={content.primary_cta_label || ''}
+          onChange={(v) => setField('primary_cta_label', v)}
+        />
         {photos.length > 0 && (
           <div>
-            <label className="block text-xs font-medium text-[#27272A]">Hero photo</label>
+            <label className="block text-[11px] font-medium text-zinc-600">
+              Hero Photo
+            </label>
             <select
               value={content.hero_image_url || ''}
               onChange={(e) => setField('hero_image_url', e.target.value || null)}
-              className="mt-1 w-full rounded border border-[#E5E1D8] bg-[#FAF9F6] px-2.5 py-1.5 text-xs"
+              className="mt-1 w-full rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
             >
               <option value="">No hero photo</option>
               {photos.map((p) => (
@@ -433,9 +598,13 @@ function SectionFieldsEditor({ sectionKey, content, onChange, photos }) {
     const paragraphs = content.story_paragraphs || [];
     return (
       <>
-        <Input label="Heading" value={content.heading || ''} onChange={(v) => setField('heading', v)} />
+        <Input
+          label="Heading"
+          value={content.heading || ''}
+          onChange={(v) => setField('heading', v)}
+        />
         <Textarea
-          label="Story paragraphs (blank line separates paragraphs)"
+          label="Story Paragraphs (blank line separates paragraphs)"
           rows={5}
           value={paragraphs.join('\n\n')}
           onChange={(v) =>
@@ -464,13 +633,29 @@ function SectionFieldsEditor({ sectionKey, content, onChange, photos }) {
       next[ci].items.push({ name: 'New item', price: '', description: '' });
       setField('categories', next);
     };
+    const removeItem = (ci, ii) => {
+      const next = structuredClone(categories);
+      next[ci].items.splice(ii, 1);
+      setField('categories', next);
+    };
     return (
       <>
-        <Input label="Heading" value={content.heading || ''} onChange={(v) => setField('heading', v)} />
-        <Input label="Intro" value={content.intro || ''} onChange={(v) => setField('intro', v)} />
+        <Input
+          label="Heading"
+          value={content.heading || ''}
+          onChange={(v) => setField('heading', v)}
+        />
+        <Input
+          label="Intro"
+          value={content.intro || ''}
+          onChange={(v) => setField('intro', v)}
+        />
         <div className="space-y-3">
           {categories.map((cat, ci) => (
-            <div key={ci} className="rounded border border-[#E5E1D8] bg-[#FAF9F6] p-2.5 space-y-2">
+            <div
+              key={ci}
+              className="space-y-2 rounded-lg border border-zinc-200 bg-zinc-50 p-2.5"
+            >
               <div className="flex items-center justify-between gap-2">
                 <input
                   type="text"
@@ -480,31 +665,53 @@ function SectionFieldsEditor({ sectionKey, content, onChange, photos }) {
                     next[ci].name = e.target.value;
                     setField('categories', next);
                   }}
-                  className="w-full rounded border border-[#E5E1D8] bg-white px-2 py-1 text-xs font-semibold"
+                  className="w-full rounded border border-zinc-200 bg-white px-2 py-1 text-xs font-semibold text-zinc-900"
                 />
                 <button
                   type="button"
                   onClick={() => addItem(ci)}
-                  className="shrink-0 text-[11px] font-medium text-[#18181B] underline"
+                  className="inline-flex shrink-0 items-center gap-0.5 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
                 >
-                  + Item
+                  <Plus className="h-3 w-3" /> Item
                 </button>
               </div>
               {(cat.items || []).map((item, ii) => (
-                <div key={ii} className="grid grid-cols-3 gap-1.5">
+                <div
+                  key={ii}
+                  className="space-y-1.5 rounded border border-zinc-200 bg-white p-2"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <input
+                      type="text"
+                      value={item.name || ''}
+                      placeholder="Item name"
+                      onChange={(e) => updateItem(ci, ii, { name: e.target.value })}
+                      className="min-w-0 flex-1 rounded border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs text-zinc-900"
+                    />
+                    <input
+                      type="text"
+                      value={item.price || ''}
+                      placeholder="Price"
+                      onChange={(e) => updateItem(ci, ii, { price: e.target.value })}
+                      className="w-20 rounded border border-zinc-200 bg-zinc-50 px-2 py-1 font-mono text-xs text-zinc-900"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeItem(ci, ii)}
+                      title="Remove item"
+                      className="rounded p-1 text-zinc-400 hover:text-red-600"
+                    >
+                      <Trash2 className="h-3 w-3" />
+                    </button>
+                  </div>
                   <input
                     type="text"
-                    value={item.name || ''}
-                    placeholder="Name"
-                    onChange={(e) => updateItem(ci, ii, { name: e.target.value })}
-                    className="col-span-2 rounded border border-[#E5E1D8] bg-white px-2 py-1 text-xs"
-                  />
-                  <input
-                    type="text"
-                    value={item.price || ''}
-                    placeholder="Price"
-                    onChange={(e) => updateItem(ci, ii, { price: e.target.value })}
-                    className="rounded border border-[#E5E1D8] bg-white px-2 py-1 text-xs"
+                    value={item.description || ''}
+                    placeholder="Short factual description (optional)"
+                    onChange={(e) =>
+                      updateItem(ci, ii, { description: e.target.value })
+                    }
+                    className="w-full rounded border border-zinc-200 bg-zinc-50 px-2 py-1 text-[11px] text-zinc-700"
                   />
                 </div>
               ))}
@@ -519,11 +726,22 @@ function SectionFieldsEditor({ sectionKey, content, onChange, photos }) {
     const galleryPhotos = content.photos || [];
     return (
       <>
-        <Input label="Heading" value={content.heading || ''} onChange={(v) => setField('heading', v)} />
+        <Input
+          label="Heading"
+          value={content.heading || ''}
+          onChange={(v) => setField('heading', v)}
+        />
         <div className="space-y-2">
           {galleryPhotos.map((ph, i) => (
-            <div key={i} className="flex items-center gap-2 rounded border border-[#E5E1D8] p-2">
-              <img src={ph.url} alt="" className="h-10 w-10 rounded object-cover" />
+            <div
+              key={i}
+              className="flex items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50 p-2"
+            >
+              <img
+                src={ph.url}
+                alt=""
+                className="h-10 w-10 rounded object-cover"
+              />
               <input
                 type="text"
                 value={ph.caption || ''}
@@ -533,7 +751,7 @@ function SectionFieldsEditor({ sectionKey, content, onChange, photos }) {
                   next[i].caption = e.target.value;
                   setField('photos', next);
                 }}
-                className="flex-1 rounded border border-[#E5E1D8] bg-[#FAF9F6] px-2 py-1 text-xs"
+                className="flex-1 rounded border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-900"
               />
             </div>
           ))}
@@ -545,12 +763,28 @@ function SectionFieldsEditor({ sectionKey, content, onChange, photos }) {
   if (sectionKey === 'contact') {
     return (
       <>
-        <Input label="Heading" value={content.heading || ''} onChange={(v) => setField('heading', v)} />
-        <Input label="Address" value={content.address || ''} onChange={(v) => setField('address', v)} />
-        <Input label="Phone" value={content.phone || ''} onChange={(v) => setField('phone', v)} />
-        <Input label="Email" value={content.email || ''} onChange={(v) => setField('email', v)} />
+        <Input
+          label="Heading"
+          value={content.heading || ''}
+          onChange={(v) => setField('heading', v)}
+        />
+        <Input
+          label="Address"
+          value={content.address || ''}
+          onChange={(v) => setField('address', v)}
+        />
+        <Input
+          label="Phone"
+          value={content.phone || ''}
+          onChange={(v) => setField('phone', v)}
+        />
+        <Input
+          label="Email"
+          value={content.email || ''}
+          onChange={(v) => setField('email', v)}
+        />
         <Textarea
-          label="Opening hours (one line per entry)"
+          label="Opening Hours (one line per entry)"
           rows={3}
           value={(content.hours || []).join('\n')}
           onChange={(v) =>
@@ -573,12 +807,14 @@ function SectionFieldsEditor({ sectionKey, content, onChange, photos }) {
 function Input({ label, value, onChange }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-[#27272A]">{label}</label>
+      <label className="block text-[11px] font-medium text-zinc-600">
+        {label}
+      </label>
       <input
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="mt-1 w-full rounded border border-[#E5E1D8] bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-[#18181B] focus:border-[#18181B] focus:bg-white focus:outline-none"
+        className="mt-1 w-full rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-950 focus:border-zinc-900 focus:bg-white focus:outline-none"
       />
     </div>
   );
@@ -587,12 +823,14 @@ function Input({ label, value, onChange }) {
 function Textarea({ label, value, onChange, rows = 3 }) {
   return (
     <div>
-      <label className="block text-xs font-medium text-[#27272A]">{label}</label>
+      <label className="block text-[11px] font-medium text-zinc-600">
+        {label}
+      </label>
       <textarea
         rows={rows}
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        className="mt-1 w-full rounded border border-[#E5E1D8] bg-[#FAF9F6] px-2.5 py-1.5 text-xs text-[#18181B] focus:border-[#18181B] focus:bg-white focus:outline-none"
+        className="mt-1 w-full rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-950 focus:border-zinc-900 focus:bg-white focus:outline-none"
       />
     </div>
   );

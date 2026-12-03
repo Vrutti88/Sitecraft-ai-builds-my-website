@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { api } from './api/client';
+import AiThinkingStepper from './components/AiThinkingStepper';
 import IntakeForm from './components/IntakeForm';
 import StudioEditor from './components/StudioEditor';
 import TopNav from './components/TopNav';
@@ -10,19 +11,29 @@ export default function App() {
   const [activeProject, setActiveProject] = useState(null);
   const [currentStep, setCurrentStep] = useState('intake');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pendingBusinessLabel, setPendingBusinessLabel] = useState('');
   const [error, setError] = useState('');
 
-  const refreshProjectsList = async () => {
+  const refreshProjectsList = useCallback(async () => {
     try {
       const res = await api.listProjects();
       setProjects(res.projects || []);
     } catch {
       // Backend might not be running yet; handled gracefully on actions
     }
-  };
+  }, []);
 
   useEffect(() => {
-    refreshProjectsList();
+    let active = true;
+    api
+      .listProjects()
+      .then((res) => {
+        if (active) setProjects(res.projects || []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
   }, []);
 
   const syncProject = (project) => {
@@ -32,6 +43,7 @@ export default function App() {
 
   const handleCreateProject = async (formData) => {
     setError('');
+    setPendingBusinessLabel(String(formData.get('business_name') || ''));
     setIsSubmitting(true);
     try {
       const res = await api.createProject(formData);
@@ -41,6 +53,7 @@ export default function App() {
       setError(err.message);
     } finally {
       setIsSubmitting(false);
+      setPendingBusinessLabel('');
     }
   };
 
@@ -79,8 +92,20 @@ export default function App() {
     setCurrentStep('intake');
   };
 
+  if (currentStep === 'studio' && activeProject) {
+    return (
+      <StudioEditor
+        key={activeProject.id}
+        project={activeProject}
+        onProjectUpdated={syncProject}
+        onBackToVerify={() => setCurrentStep('verify')}
+        onNewProject={handleNewProject}
+      />
+    );
+  }
+
   return (
-    <div className="min-h-screen bg-[#FAF9F6] text-[#18181B]">
+    <div className="min-h-screen bg-zinc-50 text-zinc-950">
       <TopNav
         projects={projects}
         activeProject={activeProject}
@@ -91,26 +116,23 @@ export default function App() {
         onDeleteProject={handleDeleteProject}
       />
 
-      {currentStep === 'intake' && (
-        <IntakeForm
-          onSubmit={handleCreateProject}
-          isSubmitting={isSubmitting}
-          error={error}
-        />
-      )}
+      {currentStep === 'intake' &&
+        (isSubmitting ? (
+          <AiThinkingStepper mode="intake" businessLabel={pendingBusinessLabel} />
+        ) : (
+          <IntakeForm
+            onSubmit={handleCreateProject}
+            isSubmitting={isSubmitting}
+            error={error}
+          />
+        ))}
 
       {currentStep === 'verify' && activeProject && (
         <VerificationGate
+          key={activeProject.id}
           project={activeProject}
           onProjectUpdated={syncProject}
           onProceedToStudio={() => setCurrentStep('studio')}
-        />
-      )}
-
-      {currentStep === 'studio' && activeProject && (
-        <StudioEditor
-          project={activeProject}
-          onProjectUpdated={syncProject}
         />
       )}
     </div>
