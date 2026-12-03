@@ -34,6 +34,15 @@ export const api = {
       method: 'POST',
       body: formData,
     }),
+  updateAsset: (id, assetId, payload) =>
+    request(`/projects/${id}/assets/${assetId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    }),
+  deleteAsset: (id, assetId) =>
+    request(`/projects/${id}/assets/${assetId}`, {
+      method: 'DELETE',
+    }),
   resolveClarifications: (id, payload) =>
     request(`/projects/${id}/clarifications/resolve`, {
       method: 'POST',

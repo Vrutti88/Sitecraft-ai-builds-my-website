@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\Project;
+use App\Models\ProjectAsset;
 use App\Models\ProjectSource;
 use App\Services\IngestionService;
 use App\Services\WebsiteBuilderService;
@@ -131,18 +132,69 @@ class ProjectController extends Controller
         $request->validate([
             'files.*' => ['required', 'file', 'max:15360'],
             'kind' => ['nullable', 'string', 'in:auto,price_list,photo'],
+            'role' => ['nullable', 'string', 'in:auto,hero,logo,gallery'],
         ]);
 
         $kind = (string) $request->input('kind', 'auto');
+        $explicitRole = (string) $request->input('role', 'auto');
         $created = [];
         if ($request->hasFile('files')) {
             foreach ($request->file('files') as $file) {
-                $created[] = $this->ingestion->ingestUploadedFile($project, $file, $kind);
+                $asset = $this->ingestion->ingestUploadedFile(
+                    $project,
+                    $file,
+                    $kind,
+                    $explicitRole !== 'auto'
+                );
+
+                if ($explicitRole !== 'auto' && $asset->asset_kind === 'photo') {
+                    if ($explicitRole === 'logo') {
+                        $project->assets()->where('role', 'logo')->where('id', '!=', $asset->id)->update(['role' => 'gallery']);
+                    }
+                    $asset->update(['role' => $explicitRole]);
+                    $asset = $asset->fresh();
+                }
+
+                $created[] = $asset;
             }
         }
 
         return response()->json([
             'assets' => $created,
+            'project' => $project->fresh(['sources', 'assets', 'facts', 'clarifications', 'sections']),
+        ]);
+    }
+
+    public function updateAsset(Request $request, Project $project, ProjectAsset $asset): JsonResponse
+    {
+        abort_unless($asset->project_id === $project->id, 404);
+
+        $validated = $request->validate([
+            'role' => ['sometimes', 'string', 'in:hero,logo,gallery,document'],
+            'caption' => ['nullable', 'string', 'max:255'],
+        ]);
+
+        if (($validated['role'] ?? null) === 'logo') {
+            $project->assets()->where('role', 'logo')->where('id', '!=', $asset->id)->update(['role' => 'gallery']);
+        }
+
+        $asset->update($validated);
+
+        return response()->json([
+            'asset' => $asset->fresh(),
+            'project' => $project->fresh(['sources', 'assets', 'facts', 'clarifications', 'sections']),
+        ]);
+    }
+
+    public function deleteAsset(Project $project, ProjectAsset $asset): JsonResponse
+    {
+        abort_unless($asset->project_id === $project->id, 404);
+
+        Storage::disk('public')->delete($asset->storage_path);
+        $asset->delete();
+
+        return response()->json([
+            'deleted' => true,
             'project' => $project->fresh(['sources', 'assets', 'facts', 'clarifications', 'sections']),
         ]);
     }

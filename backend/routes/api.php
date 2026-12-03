@@ -11,6 +11,8 @@ Route::get('/projects', [ProjectController::class, 'index']);
 Route::post('/projects', [ProjectController::class, 'store']);
 Route::get('/projects/{project}', [ProjectController::class, 'show']);
 Route::post('/projects/{project}/assets', [ProjectController::class, 'addAssets']);
+Route::patch('/projects/{project}/assets/{asset}', [ProjectController::class, 'updateAsset']);
+Route::delete('/projects/{project}/assets/{asset}', [ProjectController::class, 'deleteAsset']);
 Route::delete('/projects/{project}', [ProjectController::class, 'destroy']);
 
 Route::post('/projects/{project}/clarifications/resolve', [VerificationController::class, 'resolve']);

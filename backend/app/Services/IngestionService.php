@@ -31,7 +31,7 @@ class IngestionService
     /**
      * Save and extract an uploaded file (PDF, price list, CSV/TXT, or photo).
      */
-    public function ingestUploadedFile(Project $project, UploadedFile $file, string $declaredKind = 'auto'): ProjectAsset
+    public function ingestUploadedFile(Project $project, UploadedFile $file, string $declaredKind = 'auto', bool $skipImageAi = false): ProjectAsset
     {
         $mime = $file->getMimeType() ?: 'application/octet-stream';
         $ext = strtolower($file->getClientOriginalExtension());
@@ -76,7 +76,7 @@ class IngestionService
                 'status_message' => trim($text) !== '' ? 'Text/price list parsed.' : 'File appeared empty.',
                 'extracted_text' => $text,
             ]);
-        } elseif ($isImage) {
+        } elseif ($isImage && ! $skipImageAi) {
             $analysis = $this->gemini->analyzeImage($absolutePath, $mime, $assetKind);
             $asset->update([
                 'role' => $analysis['role'],

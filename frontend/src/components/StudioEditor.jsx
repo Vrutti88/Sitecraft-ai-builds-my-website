@@ -8,6 +8,7 @@ import {
   ExternalLink,
   Eye,
   EyeOff,
+  ImagePlus,
   Monitor,
   Play,
   Plus,
@@ -17,8 +18,9 @@ import {
   Smartphone,
   Sparkles,
   Trash2,
+  Upload,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../api/client';
 import { detectSiteMood, SITE_MOODS } from '../utils/siteMood';
 import SitePreviewFrame from './SitePreviewFrame';
@@ -43,12 +45,16 @@ export default function StudioEditor({
   const [slugInput, setSlugInput] = useState(project.slug || '');
   const [viewport, setViewport] = useState('desktop');
   const [motionSeed, setMotionSeed] = useState(0);
+  const [showMediaDrawer, setShowMediaDrawer] = useState(false);
+  const [isUploadingMedia, setIsUploadingMedia] = useState(false);
   const [savingSectionId, setSavingSectionId] = useState(null);
   const [regeneratingSectionId, setRegeneratingSectionId] = useState(null);
   const [isPublishing, setIsPublishing] = useState(false);
   const [copied, setCopied] = useState(false);
   const [feedback, setFeedback] = useState('');
   const [error, setError] = useState('');
+
+  const mediaInputRef = useRef(null);
 
   const activeSection =
     sections.find((s) => s.id === selectedId) || sections[0] || null;
@@ -179,6 +185,159 @@ export default function StudioEditor({
     }
   };
 
+  const applyPhotoToHero = async (asset, latestProject = project) => {
+    const heroSec = (latestProject.sections || []).find(
+      (s) => s.section_key === 'hero'
+    );
+    if (!heroSec) return latestProject;
+
+    const currentHero = draftsBySectionId[heroSec.id] ?? heroSec.content ?? {};
+    const nextHero = {
+      ...currentHero,
+      hero_image_url: asset.public_url,
+      hero_image_alt: asset.caption || latestProject.business_name || 'Business photo',
+    };
+    const res = await api.updateSection(latestProject.id, heroSec.id, {
+      content: nextHero,
+      is_visible: true,
+    });
+    setDraftsBySectionId((prev) => {
+      const next = { ...prev };
+      delete next[heroSec.id];
+      return next;
+    });
+    return res.project;
+  };
+
+  const appendPhotosToGallery = async (newAssets, latestProject = project) => {
+    const gallerySec = (latestProject.sections || []).find(
+      (s) => s.section_key === 'gallery'
+    );
+    if (!gallerySec) return latestProject;
+
+    const currentGallery =
+      draftsBySectionId[gallerySec.id] ?? gallerySec.content ?? {};
+    const existingPhotos = currentGallery.photos || [];
+    const existingUrls = new Set(existingPhotos.map((p) => p.url));
+    const additions = newAssets
+      .filter((a) => !existingUrls.has(a.public_url))
+      .map((a) => ({
+        asset_id: a.id,
+        url: a.public_url,
+        caption: a.caption || '',
+      }));
+
+    if (additions.length === 0) return latestProject;
+
+    const res = await api.updateSection(latestProject.id, gallerySec.id, {
+      is_visible: true,
+      content: {
+        ...currentGallery,
+        heading: currentGallery.heading || 'Inside & Highlights',
+        photos: [...existingPhotos, ...additions],
+      },
+    });
+    setDraftsBySectionId((prev) => {
+      const next = { ...prev };
+      delete next[gallerySec.id];
+      return next;
+    });
+    return res.project;
+  };
+
+  const handleUploadPhotos = async (fileList, targetRole = 'gallery') => {
+    const incoming = Array.from(fileList || []);
+    if (incoming.length === 0) return;
+
+    setError('');
+    setIsUploadingMedia(true);
+    try {
+      const fd = new FormData();
+      fd.append('kind', 'photo');
+      fd.append('role', targetRole);
+      incoming.forEach((f) => fd.append('files[]', f));
+
+      const res = await api.addAssets(project.id, fd);
+      const uploaded = res.assets || [];
+      let latest = res.project;
+
+      if (targetRole === 'hero' && uploaded[0]) {
+        latest = await applyPhotoToHero(uploaded[0], latest);
+      } else if (targetRole === 'gallery' && uploaded.length > 0) {
+        latest = await appendPhotosToGallery(uploaded, latest);
+      }
+
+      onProjectUpdated(latest);
+      notify(
+        targetRole === 'hero'
+          ? 'Hero photo updated.'
+          : targetRole === 'logo'
+            ? 'Brand logo updated.'
+            : `${uploaded.length} photo${uploaded.length > 1 ? 's' : ''} added.`
+      );
+    } catch (err) {
+      setError(err.message);
+    } finally {
+      setIsUploadingMedia(false);
+    }
+  };
+
+  const handleSetAssetRole = async (asset, role) => {
+    setError('');
+    try {
+      const res = await api.updateAsset(project.id, asset.id, { role });
+      let latest = res.project;
+      if (role === 'hero') {
+        latest = await applyPhotoToHero(asset, latest);
+      } else if (role === 'gallery') {
+        latest = await appendPhotosToGallery([asset], latest);
+      }
+      onProjectUpdated(latest);
+      notify(
+        role === 'logo'
+          ? 'Set as brand logo.'
+          : role === 'hero'
+            ? 'Set as hero photo.'
+            : 'Added to gallery.'
+      );
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
+  const handleDeleteAsset = async (asset) => {
+    setError('');
+    try {
+      const res = await api.deleteAsset(project.id, asset.id);
+      let latest = res.project;
+
+      // Also clean up references in hero / gallery if present
+      const heroSec = (latest.sections || []).find((s) => s.section_key === 'hero');
+      if (heroSec?.content?.hero_image_url === asset.public_url) {
+        const upHero = await api.updateSection(latest.id, heroSec.id, {
+          content: { ...heroSec.content, hero_image_url: null, hero_image_alt: null },
+        });
+        latest = upHero.project;
+      }
+
+      const gallerySec = (latest.sections || []).find((s) => s.section_key === 'gallery');
+      if (gallerySec?.content?.photos?.some((p) => p.url === asset.public_url)) {
+        const upGal = await api.updateSection(latest.id, gallerySec.id, {
+          content: {
+            ...gallerySec.content,
+            photos: gallerySec.content.photos.filter((p) => p.url !== asset.public_url),
+          },
+        });
+        latest = upGal.project;
+      }
+
+      onProjectUpdated(latest);
+      notify('Photo removed.');
+    } catch (err) {
+      setError(err.message);
+    }
+  };
+
   const liveSitePath = `/site/${project.slug}${project.status === 'published' ? '' : '?preview=1'}`;
   const realPublicUrl = `${window.location.origin}/site/${project.slug}`;
 
@@ -188,7 +347,6 @@ export default function StudioEditor({
     setTimeout(() => setCopied(false), 2000);
   };
 
-  // Reflect unsaved sidebar edits live in the right-hand browser canvas
   const previewProject = {
     ...project,
     sections: sections.map((s) => ({
@@ -331,7 +489,11 @@ export default function StudioEditor({
             href={liveSitePath}
             target="_blank"
             rel="noreferrer"
-            title={project.status === 'published' ? 'Open live public page' : 'Open draft preview'}
+            title={
+              project.status === 'published'
+                ? 'Open live public page'
+                : 'Open draft preview'
+            }
             className="inline-flex items-center gap-1 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:border-zinc-300 hover:text-zinc-950"
           >
             <ExternalLink className="h-3.5 w-3.5" />
@@ -393,18 +555,139 @@ export default function StudioEditor({
         <aside className="flex w-full shrink-0 flex-col border-r border-zinc-200 bg-white md:w-[380px]">
           <div className="flex items-center justify-between border-b border-zinc-100 px-4 py-2.5">
             <span className="font-mono text-[11px] uppercase tracking-wider text-zinc-500">
-              Website Sections ({sections.length})
+              Sections & Media ({sections.length})
             </span>
-            <button
-              type="button"
-              onClick={onNewProject}
-              className="text-xs font-medium text-zinc-500 hover:text-zinc-950"
-            >
-              + New site
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setShowMediaDrawer((v) => !v)}
+                className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-medium transition ${
+                  showMediaDrawer
+                    ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                    : 'border-zinc-200 bg-zinc-50 text-zinc-700 hover:border-zinc-300'
+                }`}
+              >
+                <ImagePlus className="h-3 w-3" />
+                <span>Photos ({photos.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={onNewProject}
+                className="text-xs font-medium text-zinc-500 hover:text-zinc-950"
+              >
+                + New
+              </button>
+            </div>
           </div>
 
           <div className="flex-1 space-y-3 overflow-y-auto p-3.5">
+            {/* Brand Photos & Logo Manager */}
+            {showMediaDrawer && (
+              <div className="rounded-xl border border-indigo-200 bg-indigo-50/30 p-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <h3 className="text-xs font-semibold text-zinc-950">
+                      Brand Photos & Logo
+                    </h3>
+                    <p className="text-[11px] text-zinc-500">
+                      Upload photos and assign them to Hero, Logo, or Gallery.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={isUploadingMedia}
+                    onClick={() => mediaInputRef.current?.click()}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-md bg-zinc-900 px-2.5 py-1.5 text-[11px] font-medium text-white hover:bg-zinc-800 disabled:opacity-50"
+                  >
+                    <Upload className="h-3 w-3" />
+                    <span>{isUploadingMedia ? 'Uploading...' : 'Add Photos'}</span>
+                  </button>
+                  <input
+                    ref={mediaInputRef}
+                    type="file"
+                    multiple
+                    accept="image/jpeg,image/png,image/webp"
+                    className="hidden"
+                    onChange={(e) => {
+                      handleUploadPhotos(e.target.files, 'gallery');
+                      e.target.value = '';
+                    }}
+                  />
+                </div>
+
+                {photos.length === 0 ? (
+                  <p className="mt-3 rounded-lg border border-dashed border-zinc-300 bg-white px-3 py-4 text-center text-xs text-zinc-500">
+                    No photos uploaded yet. Click <strong>Add Photos</strong> to add your storefront, dishes, or logo.
+                  </p>
+                ) : (
+                  <div className="mt-3 space-y-2">
+                    {photos.map((asset) => {
+                      const isHero =
+                        sections.find((s) => s.section_key === 'hero')?.content
+                          ?.hero_image_url === asset.public_url;
+                      const isLogo = asset.role === 'logo';
+                      return (
+                        <div
+                          key={asset.id}
+                          className="flex items-center gap-2.5 rounded-lg border border-zinc-200 bg-white p-2"
+                        >
+                          <img
+                            src={asset.public_url}
+                            alt={asset.original_name}
+                            className="h-11 w-11 shrink-0 rounded object-cover"
+                          />
+                          <div className="min-w-0 flex-1">
+                            <p className="truncate text-xs font-medium text-zinc-900">
+                              {asset.original_name}
+                            </p>
+                            <div className="mt-1 flex flex-wrap gap-1">
+                              <button
+                                type="button"
+                                onClick={() => handleSetAssetRole(asset, 'hero')}
+                                className={`rounded px-1.5 py-0.5 font-mono text-[10px] transition ${
+                                  isHero
+                                    ? 'bg-zinc-900 text-white'
+                                    : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                                }`}
+                              >
+                                Hero
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSetAssetRole(asset, 'logo')}
+                                className={`rounded px-1.5 py-0.5 font-mono text-[10px] transition ${
+                                  isLogo
+                                    ? 'bg-indigo-600 text-white'
+                                    : 'bg-zinc-100 text-zinc-600 hover:bg-zinc-200'
+                                }`}
+                              >
+                                Logo
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleSetAssetRole(asset, 'gallery')}
+                                className="rounded bg-zinc-100 px-1.5 py-0.5 font-mono text-[10px] text-zinc-600 hover:bg-zinc-200"
+                              >
+                                +Gallery
+                              </button>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteAsset(asset)}
+                            title="Delete photo"
+                            className="rounded p-1 text-zinc-400 hover:text-red-600"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            )}
+
             {sections.map((sec) => {
               const isExpanded = activeSection?.id === sec.id;
               const isDirty = Boolean(draftsBySectionId[sec.id]);
@@ -488,6 +771,8 @@ export default function StudioEditor({
                         content={sectionContent}
                         onChange={(next) => setSectionContent(sec.id, next)}
                         photos={photos}
+                        onUploadPhotos={handleUploadPhotos}
+                        isUploadingMedia={isUploadingMedia}
                       />
 
                       {/* AI Prompt Refinement Input */}
@@ -568,6 +853,7 @@ export default function StudioEditor({
             viewport={viewport}
             regeneratingSectionId={regeneratingSectionId}
             motionSeed={motionSeed}
+            onOpenMedia={() => setShowMediaDrawer(true)}
           />
         </main>
       </div>
@@ -575,7 +861,16 @@ export default function StudioEditor({
   );
 }
 
-function SectionFieldsEditor({ sectionKey, content, onChange, photos }) {
+function SectionFieldsEditor({
+  sectionKey,
+  content,
+  onChange,
+  photos,
+  onUploadPhotos,
+  isUploadingMedia,
+}) {
+  const heroUploadRef = useRef(null);
+  const galleryUploadRef = useRef(null);
   const setField = (key, value) => onChange({ ...content, [key]: value });
 
   if (sectionKey === 'hero') {
@@ -601,25 +896,58 @@ function SectionFieldsEditor({ sectionKey, content, onChange, photos }) {
           value={content.primary_cta_label || ''}
           onChange={(v) => setField('primary_cta_label', v)}
         />
-        {photos.length > 0 && (
-          <div>
+
+        <div>
+          <div className="flex items-center justify-between">
             <label className="block text-[11px] font-medium text-zinc-600">
               Hero Photo
             </label>
+            <button
+              type="button"
+              disabled={isUploadingMedia}
+              onClick={() => heroUploadRef.current?.click()}
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
+            >
+              <Upload className="h-3 w-3" />
+              <span>{isUploadingMedia ? 'Uploading...' : 'Upload photo'}</span>
+            </button>
+            <input
+              ref={heroUploadRef}
+              type="file"
+              accept="image/jpeg,image/png,image/webp"
+              className="hidden"
+              onChange={(e) => {
+                onUploadPhotos(e.target.files, 'hero');
+                e.target.value = '';
+              }}
+            />
+          </div>
+
+          {photos.length > 0 ? (
             <select
               value={content.hero_image_url || ''}
               onChange={(e) => setField('hero_image_url', e.target.value || null)}
               className="mt-1 w-full rounded-md border border-zinc-200 bg-zinc-50 px-2.5 py-1.5 text-xs text-zinc-900 focus:border-zinc-900 focus:bg-white focus:outline-none"
             >
-              <option value="">No hero photo</option>
+              <option value="">No hero photo (show At-a-Glance card)</option>
               {photos.map((p) => (
                 <option key={p.id} value={p.public_url}>
                   {p.original_name}
                 </option>
               ))}
             </select>
-          </div>
-        )}
+          ) : (
+            <button
+              type="button"
+              disabled={isUploadingMedia}
+              onClick={() => heroUploadRef.current?.click()}
+              className="mt-1.5 flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-zinc-300 bg-zinc-50 py-2.5 text-xs text-zinc-600 hover:border-zinc-400 hover:text-zinc-950"
+            >
+              <ImagePlus className="h-3.5 w-3.5" />
+              <span>Add storefront or showcase photo</span>
+            </button>
+          )}
+        </div>
       </>
     );
   }
@@ -756,36 +1084,86 @@ function SectionFieldsEditor({ sectionKey, content, onChange, photos }) {
     const galleryPhotos = content.photos || [];
     return (
       <>
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-medium text-zinc-600">
+            Gallery Photos ({galleryPhotos.length})
+          </span>
+          <button
+            type="button"
+            disabled={isUploadingMedia}
+            onClick={() => galleryUploadRef.current?.click()}
+            className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 hover:text-indigo-700"
+          >
+            <Upload className="h-3 w-3" />
+            <span>{isUploadingMedia ? 'Uploading...' : '+ Upload photos'}</span>
+          </button>
+          <input
+            ref={galleryUploadRef}
+            type="file"
+            multiple
+            accept="image/jpeg,image/png,image/webp"
+            className="hidden"
+            onChange={(e) => {
+              onUploadPhotos(e.target.files, 'gallery');
+              e.target.value = '';
+            }}
+          />
+        </div>
+
         <Input
           label="Heading"
           value={content.heading || ''}
           onChange={(v) => setField('heading', v)}
         />
-        <div className="space-y-2">
-          {galleryPhotos.map((ph, i) => (
-            <div
-              key={i}
-              className="flex items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50 p-2"
-            >
-              <img
-                src={ph.url}
-                alt=""
-                className="h-10 w-10 rounded object-cover"
-              />
-              <input
-                type="text"
-                value={ph.caption || ''}
-                placeholder="Caption..."
-                onChange={(e) => {
-                  const next = structuredClone(galleryPhotos);
-                  next[i].caption = e.target.value;
-                  setField('photos', next);
-                }}
-                className="flex-1 rounded border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-900"
-              />
-            </div>
-          ))}
-        </div>
+
+        {galleryPhotos.length === 0 ? (
+          <button
+            type="button"
+            disabled={isUploadingMedia}
+            onClick={() => galleryUploadRef.current?.click()}
+            className="flex w-full items-center justify-center gap-2 rounded-md border border-dashed border-zinc-300 bg-zinc-50 py-4 text-xs text-zinc-600 hover:border-zinc-400 hover:text-zinc-950"
+          >
+            <ImagePlus className="h-4 w-4" />
+            <span>Drop or upload photos to show a Gallery</span>
+          </button>
+        ) : (
+          <div className="space-y-2">
+            {galleryPhotos.map((ph, i) => (
+              <div
+                key={i}
+                className="flex items-center gap-2 rounded-md border border-zinc-200 bg-zinc-50 p-2"
+              >
+                <img
+                  src={ph.url}
+                  alt=""
+                  className="h-10 w-10 rounded object-cover"
+                />
+                <input
+                  type="text"
+                  value={ph.caption || ''}
+                  placeholder="Caption..."
+                  onChange={(e) => {
+                    const next = structuredClone(galleryPhotos);
+                    next[i].caption = e.target.value;
+                    setField('photos', next);
+                  }}
+                  className="flex-1 rounded border border-zinc-200 bg-white px-2 py-1 text-xs text-zinc-900"
+                />
+                <button
+                  type="button"
+                  onClick={() => {
+                    const next = galleryPhotos.filter((_, idx) => idx !== i);
+                    setField('photos', next);
+                  }}
+                  title="Remove from gallery"
+                  className="rounded p-1 text-zinc-400 hover:text-red-600"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            ))}
+          </div>
+        )}
       </>
     );
   }

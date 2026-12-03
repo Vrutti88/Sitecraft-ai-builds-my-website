@@ -13,7 +13,7 @@
             'muted' => '#66635D',
             'accent' => '#18181B',
             'accentText' => '#FAF9F6',
-            'glow' => 'rgba(24, 24, 27, 0.06)',
+            'glow' => 'rgba(24, 24, 27, 0.07)',
         ],
         'forest' => [
             'bg' => '#F6F7F4',
@@ -24,7 +24,7 @@
             'muted' => '#536258',
             'accent' => '#1F4D36',
             'accentText' => '#F6F7F4',
-            'glow' => 'rgba(31, 77, 54, 0.09)',
+            'glow' => 'rgba(31, 77, 54, 0.1)',
         ],
         'terracotta' => [
             'bg' => '#FBF8F5',
@@ -35,7 +35,7 @@
             'muted' => '#6E5C53',
             'accent' => '#9A482B',
             'accentText' => '#FBF8F5',
-            'glow' => 'rgba(154, 72, 43, 0.09)',
+            'glow' => 'rgba(154, 72, 43, 0.1)',
         ],
         'slate' => [
             'bg' => '#F8FAFC',
@@ -46,7 +46,7 @@
             'muted' => '#526074',
             'accent' => '#1E293B',
             'accentText' => '#F8FAFC',
-            'glow' => 'rgba(30, 41, 59, 0.08)',
+            'glow' => 'rgba(30, 41, 59, 0.09)',
         ],
     ];
 
@@ -139,6 +139,13 @@
         }
     }
     $showHeroAside = !empty($hero['hero_image_url']) || count($quickFacts) > 0;
+
+    $marqueeTokens = array_values(array_filter([
+        $businessName,
+        $project->city,
+        ...array_map(fn ($h) => ($h['label'] ?? '') . ': ' . ($h['value'] ?? ''), $about['highlights'] ?? []),
+        ...array_slice(collect($offerings['categories'] ?? [])->flatMap(fn ($c) => collect($c['items'] ?? [])->pluck('name'))->all(), 0, 4),
+    ]));
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -233,18 +240,19 @@
         nav a { color: inherit; text-decoration: none; transition: color 0.15s; }
         nav a:hover { color: var(--ink); }
         .nav-pill {
-            background: var(--subtle);
-            color: var(--ink);
+            background: var(--accent);
+            color: var(--accent-text);
             padding: 7px 14px;
             border-radius: var(--btn-radius);
         }
+        .nav-pill:hover { color: var(--accent-text); opacity: 0.92; }
         section { position: relative; overflow: hidden; padding: 72px 0; border-bottom: 1px solid var(--border); }
         section:last-of-type { border-bottom: none; }
         h1, h2 {
             font-family: var(--heading-font);
             font-weight: {{ $fontKey === 'serif' ? '400' : '600' }};
             letter-spacing: -0.02em;
-            line-height: 1.08;
+            line-height: 1.06;
             margin: 0;
         }
         .hero-glow {
@@ -336,13 +344,18 @@
         .btn-ghost:hover { border-color: var(--ink); }
         .hero-media {
             border-radius: var(--card-radius);
-            overflow: hidden;
+            padding: 6px;
             border: 1px solid var(--border);
-            background: var(--subtle);
-            aspect-ratio: 4 / 3;
+            background: var(--surface);
             animation: gentleFloat 6s ease-in-out infinite;
         }
-        .hero-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
+        .hero-media img {
+            width: 100%;
+            aspect-ratio: 4 / 3;
+            object-fit: cover;
+            display: block;
+            border-radius: calc(var(--card-radius) - 4px);
+        }
         .glance-card {
             background: var(--surface);
             border: 1px solid var(--border);
@@ -364,6 +377,24 @@
         .glance-list { display: grid; gap: 14px; }
         .glance-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
         .glance-val { font-size: 14px; font-weight: 500; margin-top: 2px; }
+        .marquee-bar {
+            overflow: hidden;
+            background: var(--accent);
+            color: var(--accent-text);
+            padding: 10px 0;
+        }
+        .marquee-track {
+            display: flex;
+            width: max-content;
+            gap: 28px;
+            white-space: nowrap;
+            font-size: 11px;
+            font-weight: 500;
+            letter-spacing: 0.12em;
+            text-transform: uppercase;
+            animation: marqueeScroll 24s linear infinite;
+        }
+        .marquee-sep { opacity: 0.45; }
         .section-kicker {
             font-size: 11px;
             text-transform: uppercase;
@@ -403,8 +434,9 @@
             padding: 16px 18px;
             transition: transform 0.25s ease, border-color 0.25s ease;
         }
-        .item-card:hover { transform: translateY(-2px); border-color: var(--ink); }
+        .item-card:hover { transform: translateY(-3px); border-color: var(--ink); }
         .item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+        .item-idx { font-size: 11px; color: var(--muted); margin-right: 6px; font-variant-numeric: tabular-nums; }
         .item-name { font-weight: 600; font-size: 15px; }
         .item-price {
             font-weight: 600;
@@ -415,7 +447,7 @@
             border-radius: var(--btn-radius);
             white-space: nowrap;
         }
-        .item-desc { font-size: 13px; color: var(--muted); margin-top: 6px; }
+        .item-desc { font-size: 13px; color: var(--muted); margin-top: 6px; padding-left: 22px; }
         .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-top: 24px; }
         .gallery-card {
             margin: 0;
@@ -428,35 +460,45 @@
         .gallery-card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; transition: transform 0.5s ease; }
         .gallery-card:hover img { transform: scale(1.04); }
         .gallery-card figcaption { padding: 10px 14px; font-size: 13px; color: var(--muted); }
+        .contact-band {
+            background: var(--accent);
+            color: var(--accent-text);
+            border-bottom: none;
+        }
+        .contact-band .section-kicker { color: var(--accent-text); opacity: 0.7; }
         .contact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-top: 24px; }
         .contact-box {
-            background: var(--surface);
-            border: 1px solid var(--border);
+            background: rgba(255, 255, 255, 0.08);
+            border: 1px solid rgba(255, 255, 255, 0.16);
             border-radius: var(--card-radius);
             padding: 20px;
         }
-        .contact-box h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; }
+        .contact-box h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; opacity: 0.72; margin: 0 0 8px; }
         .contact-box p, .contact-box li { font-size: 15px; margin: 0; }
-        .contact-box a.contact-link { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--border); }
+        .contact-box a.contact-link { color: var(--accent-text); text-decoration: none; border-bottom: 1px solid rgba(255, 255, 255, 0.35); }
         .contact-box ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
         .social-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
         .social-link {
-            border: 1px solid var(--border);
-            background: var(--bg);
-            color: var(--ink);
+            border: 1px solid rgba(255, 255, 255, 0.28);
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--accent-text);
             text-decoration: none;
             padding: 6px 14px;
             border-radius: var(--btn-radius);
             font-size: 13px;
             font-weight: 500;
-            transition: border-color 0.2s ease;
+            transition: background 0.2s ease;
         }
-        .social-link:hover { border-color: var(--ink); }
+        .social-link:hover { background: rgba(255, 255, 255, 0.2); }
+        .site-footer-wrap {
+            background: var(--accent);
+            color: var(--accent-text);
+            border-top: 1px solid rgba(255, 255, 255, 0.12);
+        }
         footer {
-            border-top: 1px solid var(--border);
-            padding: 28px 0;
+            padding: 24px 0;
             font-size: 13px;
-            color: var(--muted);
+            opacity: 0.78;
             display: flex;
             justify-content: space-between;
             flex-wrap: wrap;
@@ -480,9 +522,13 @@
             0%, 100% { opacity: 1; transform: scale(1); }
             50% { opacity: 0.45; transform: scale(0.85); }
         }
+        @keyframes marqueeScroll {
+            0% { transform: translateX(0); }
+            100% { transform: translateX(-50%); }
+        }
         @media (prefers-reduced-motion: reduce) {
             [data-reveal] { opacity: 1; transform: none; transition: none; }
-            .hero-media, .glance-card, .eyebrow-dot { animation: none; }
+            .hero-media, .glance-card, .eyebrow-dot, .marquee-track { animation: none; }
         }
         @media (max-width: 760px) {
             .hero-grid, .about-grid { grid-template-columns: 1fr; }
@@ -510,7 +556,7 @@
             @if(!empty($about))<a href="#about">About</a>@endif
             @if(!empty($offerings['categories']))<a href="#offerings">{{ $offerings['heading'] ?? 'Offerings' }}</a>@endif
             @if(!empty($gallery['photos']))<a href="#gallery">Gallery</a>@endif
-            @if(!empty($contact))<a href="#contact" class="nav-pill">Contact</a>@endif
+            @if(!empty($contact))<a href="#contact" class="nav-pill">Visit & Contact</a>@endif
         </nav>
     </div>
 </header>
@@ -570,6 +616,17 @@
         </section>
     @endif
 
+    @if(count($marqueeTokens) >= 2)
+        <div class="marquee-bar" aria-hidden="true">
+            <div class="marquee-track">
+                @foreach(array_merge($marqueeTokens, $marqueeTokens) as $token)
+                    <span>{{ $token }}</span>
+                    <span class="marquee-sep">✦</span>
+                @endforeach
+            </div>
+        </div>
+    @endif
+
     @if($sections->has('about'))
         <section id="about" data-reveal>
             <div class="container">
@@ -614,10 +671,13 @@
                                 </div>
                             @endif
                             <div class="items-grid">
-                                @foreach($cat['items'] ?? [] as $item)
+                                @foreach($cat['items'] ?? [] as $ii => $item)
                                     <div class="item-card">
                                         <div class="item-top">
-                                            <span class="item-name">{{ $item['name'] ?? '' }}</span>
+                                            <div>
+                                                <span class="item-idx">{{ str_pad((string) ($ii + 1), 2, '0', STR_PAD_LEFT) }}</span>
+                                                <span class="item-name">{{ $item['name'] ?? '' }}</span>
+                                            </div>
                                             @if(!empty($item['price']))
                                                 <span class="item-price">{{ $item['price'] }}</span>
                                             @endif
@@ -660,7 +720,7 @@
     @endif
 
     @if($sections->has('contact'))
-        <section id="contact" data-reveal>
+        <section id="contact" class="contact-band" data-reveal>
             <div class="container">
                 <div class="section-kicker">Visit & Connect</div>
                 <h2 class="section-title">{{ $contact['heading'] ?? 'Visit & Contact' }}</h2>
@@ -714,11 +774,13 @@
     @endif
 </main>
 
-<div class="container">
-    <footer>
-        <span>© {{ date('Y') }} {{ $businessName }}</span>
-        <span>Verified business profile</span>
-    </footer>
+<div class="site-footer-wrap">
+    <div class="container">
+        <footer>
+            <span>© {{ date('Y') }} {{ $businessName }}</span>
+            <span>Verified business profile</span>
+        </footer>
+    </div>
 </div>
 
 <script>

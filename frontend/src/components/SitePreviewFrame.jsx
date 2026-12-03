@@ -3,6 +3,7 @@ import {
   ArrowRight,
   Clock,
   Globe,
+  ImagePlus,
   Lock,
   Mail,
   MapPin,
@@ -23,7 +24,7 @@ const PALETTES = {
     muted: '#66635D',
     accent: '#18181B',
     accentText: '#FAF9F6',
-    glow: 'rgba(24, 24, 27, 0.06)',
+    glow: 'rgba(24, 24, 27, 0.07)',
   },
   forest: {
     bg: '#F6F7F4',
@@ -34,7 +35,7 @@ const PALETTES = {
     muted: '#536258',
     accent: '#1F4D36',
     accentText: '#F6F7F4',
-    glow: 'rgba(31, 77, 54, 0.09)',
+    glow: 'rgba(31, 77, 54, 0.1)',
   },
   terracotta: {
     bg: '#FBF8F5',
@@ -45,7 +46,7 @@ const PALETTES = {
     muted: '#6E5C53',
     accent: '#9A482B',
     accentText: '#FBF8F5',
-    glow: 'rgba(154, 72, 43, 0.09)',
+    glow: 'rgba(154, 72, 43, 0.1)',
   },
   slate: {
     bg: '#F8FAFC',
@@ -56,7 +57,7 @@ const PALETTES = {
     muted: '#526074',
     accent: '#1E293B',
     accentText: '#F8FAFC',
-    glow: 'rgba(30, 41, 59, 0.08)',
+    glow: 'rgba(30, 41, 59, 0.09)',
   },
 };
 
@@ -79,6 +80,7 @@ export default function SitePreviewFrame({
   viewport,
   regeneratingSectionId,
   motionSeed = 0,
+  onOpenMedia,
 }) {
   const theme = project.theme || { palette: 'stone', font: 'serif' };
   const p = PALETTES[theme.palette] || PALETTES.stone;
@@ -101,11 +103,17 @@ export default function SitePreviewFrame({
   const gallery = byKey.gallery?.content;
   const contact = byKey.contact?.content;
 
-  // Grounded quick-glance items strictly from verified contact/about data (never invented)
+  // Grounded quick-glance items strictly from verified contact/about data
   const quickFacts = [
-    contact?.address ? { icon: MapPin, label: 'Location', value: contact.address } : null,
-    contact?.phone ? { icon: Phone, label: 'Phone', value: contact.phone } : null,
-    contact?.hours?.length ? { icon: Clock, label: 'Hours', value: contact.hours[0] } : null,
+    contact?.address
+      ? { icon: MapPin, label: 'Location', value: contact.address }
+      : null,
+    contact?.phone
+      ? { icon: Phone, label: 'Phone', value: contact.phone }
+      : null,
+    contact?.hours?.length
+      ? { icon: Clock, label: 'Hours', value: contact.hours[0] }
+      : null,
     ...(about?.highlights || []).slice(0, 2).map((hl) => ({
       icon: Sparkles,
       label: hl.label,
@@ -114,6 +122,16 @@ export default function SitePreviewFrame({
   ]
     .filter(Boolean)
     .slice(0, 3);
+
+  // Grounded ticker items for the animated marquee ribbon
+  const marqueeTokens = [
+    businessName,
+    project.city,
+    ...(about?.highlights || []).map((h) => `${h.label}: ${h.value}`),
+    ...(offerings?.categories || [])
+      .flatMap((c) => (c.items || []).map((i) => i.name))
+      .slice(0, 4),
+  ].filter(Boolean);
 
   const showHeroAside =
     Boolean(hero?.hero_image_url) || quickFacts.length > 0;
@@ -151,7 +169,7 @@ export default function SitePreviewFrame({
         </span>
       </div>
 
-      {/* Rendered Website Surface (key={motionSeed} replays entrance animations cleanly) */}
+      {/* Rendered Website Surface */}
       <div key={motionSeed} style={{ backgroundColor: p.bg, color: p.ink }}>
         {/* Sticky Editorial Header */}
         <motion.div
@@ -204,12 +222,12 @@ export default function SitePreviewFrame({
                 <span
                   className="px-3 py-1.5 text-[11px] font-medium"
                   style={{
-                    backgroundColor: p.subtle,
-                    color: p.ink,
+                    backgroundColor: p.accent,
+                    color: p.accentText,
                     borderRadius: mood.buttonRadius,
                   }}
                 >
-                  Contact
+                  Visit & Contact
                 </span>
               )}
             </div>
@@ -225,9 +243,13 @@ export default function SitePreviewFrame({
           >
             {regeneratingSectionId === byKey.hero.id && <SectionShimmerOverlay />}
 
-            {/* Subtle Ambient Radial Glow & Optional Tech Grid */}
+            {/* Ambient Radial Glow & Optional Grid */}
             <div
-              className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full blur-3xl"
+              className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full blur-3xl"
+              style={{ background: p.glow }}
+            />
+            <div
+              className="pointer-events-none absolute -bottom-24 -left-24 h-64 w-64 rounded-full blur-3xl"
               style={{ background: p.glow }}
             />
             {mood.gridBg && (
@@ -257,7 +279,7 @@ export default function SitePreviewFrame({
               >
                 {hero?.eyebrow && (
                   <div
-                    className={`mb-3 inline-flex items-center gap-2 px-2.5 py-1 text-[11px] font-medium uppercase tracking-widest ${
+                    className={`mb-3 inline-flex items-center gap-2 px-3 py-1 text-[11px] font-medium uppercase tracking-widest ${
                       mood.sectionTagStyle === 'italic' ? 'italic' : ''
                     }`}
                     style={{
@@ -276,7 +298,7 @@ export default function SitePreviewFrame({
                 )}
 
                 <h1
-                  className="text-4xl leading-[1.06] tracking-tight sm:text-5xl"
+                  className="text-4xl leading-[1.04] tracking-tight sm:text-5xl lg:text-[54px]"
                   style={{
                     fontFamily: headingFont,
                     fontWeight: theme.font === 'serif' ? 400 : 600,
@@ -332,35 +354,54 @@ export default function SitePreviewFrame({
                       <span>Visit & Hours</span>
                     </span>
                   )}
+
+                  {!hero?.hero_image_url && onOpenMedia && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onOpenMedia();
+                      }}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-dashed border-indigo-300 bg-indigo-50/80 px-3 py-1.5 text-[11px] font-medium text-indigo-700 transition hover:bg-indigo-100"
+                    >
+                      <ImagePlus className="h-3 w-3" />
+                      <span>Add Hero Photo</span>
+                    </button>
+                  )}
                 </div>
               </motion.div>
 
-              {/* Hero Right Column: Photo OR Grounded At-a-Glance Card */}
+              {/* Hero Right Column: Showcase Photo OR Grounded At-a-Glance Card */}
               {hero?.hero_image_url ? (
                 <motion.div
                   initial={{ opacity: 0, scale: 0.96 }}
                   animate={{ opacity: 1, scale: 1 }}
                   transition={{ ...mood.transition, delay: 0.12 }}
-                  className={`overflow-hidden ${
+                  className={`relative overflow-hidden p-1.5 ${
                     viewport !== 'mobile' ? 'md:col-span-5' : ''
                   }`}
                   style={{
                     borderRadius: mood.cardRadius,
                     border: `1px solid ${p.border}`,
-                    backgroundColor: p.subtle,
+                    backgroundColor: p.surface,
                   }}
                 >
-                  <motion.img
+                  <motion.div
                     animate={{ y: [0, -mood.floatY, 0] }}
                     transition={{
                       duration: 6,
                       repeat: Infinity,
                       ease: 'easeInOut',
                     }}
-                    src={hero.hero_image_url}
-                    alt={hero.hero_image_alt || businessName}
-                    className="aspect-[4/3] w-full object-cover"
-                  />
+                    className="overflow-hidden"
+                    style={{ borderRadius: `calc(${mood.cardRadius} - 4px)` }}
+                  >
+                    <img
+                      src={hero.hero_image_url}
+                      alt={hero.hero_image_alt || businessName}
+                      className="aspect-[4/3] w-full object-cover"
+                    />
+                  </motion.div>
                 </motion.div>
               ) : quickFacts.length > 0 ? (
                 <motion.div
@@ -426,6 +467,27 @@ export default function SitePreviewFrame({
                 </motion.div>
               ) : null}
             </div>
+          </div>
+        )}
+
+        {/* Animated Grounded Highlights Marquee */}
+        {marqueeTokens.length >= 2 && (
+          <div
+            className="overflow-hidden py-2.5"
+            style={{ backgroundColor: p.accent, color: p.accentText }}
+          >
+            <motion.div
+              animate={{ x: ['0%', '-50%'] }}
+              transition={{ duration: 24, repeat: Infinity, ease: 'linear' }}
+              className="flex w-max items-center gap-6 whitespace-nowrap text-[11px] font-medium uppercase tracking-widest"
+            >
+              {[...marqueeTokens, ...marqueeTokens].map((token, idx) => (
+                <span key={idx} className="inline-flex items-center gap-6">
+                  <span>{token}</span>
+                  <span className="opacity-45">✦</span>
+                </span>
+              ))}
+            </motion.div>
           </div>
         )}
 
@@ -561,10 +623,7 @@ export default function SitePreviewFrame({
                       >
                         {cat.name}
                       </h3>
-                      <span
-                        className="text-[11px]"
-                        style={{ color: p.muted }}
-                      >
+                      <span className="text-[11px]" style={{ color: p.muted }}>
                         {(cat.items || []).length} items
                       </span>
                     </div>
@@ -580,7 +639,7 @@ export default function SitePreviewFrame({
                         initial={{ opacity: 0, y: 10 }}
                         whileInView={{ opacity: 1, y: 0 }}
                         viewport={{ once: true }}
-                        whileHover={{ y: -2 }}
+                        whileHover={{ y: -3 }}
                         transition={{
                           ...mood.transition,
                           delay: ii * mood.stagger,
@@ -593,12 +652,20 @@ export default function SitePreviewFrame({
                         }}
                       >
                         <div className="flex items-start justify-between gap-3">
-                          <span className="text-sm font-semibold leading-snug">
-                            {item.name}
-                          </span>
+                          <div className="flex items-baseline gap-2">
+                            <span
+                              className="font-mono text-[10px]"
+                              style={{ color: p.muted }}
+                            >
+                              {String(ii + 1).padStart(2, '0')}
+                            </span>
+                            <span className="text-sm font-semibold leading-snug">
+                              {item.name}
+                            </span>
+                          </div>
                           {item.price && (
                             <span
-                              className="shrink-0 px-2 py-0.5 text-xs font-semibold"
+                              className="shrink-0 px-2.5 py-0.5 text-xs font-semibold"
                               style={{
                                 backgroundColor: p.subtle,
                                 color: p.accent,
@@ -611,7 +678,7 @@ export default function SitePreviewFrame({
                         </div>
                         {item.description && (
                           <p
-                            className="mt-1.5 text-xs leading-relaxed"
+                            className="mt-1.5 pl-5 text-xs leading-relaxed"
                             style={{ color: p.muted }}
                           >
                             {item.description}
@@ -631,8 +698,8 @@ export default function SitePreviewFrame({
           </motion.div>
         )}
 
-        {/* Gallery Section */}
-        {byKey.gallery && gallery?.photos?.length > 0 && (
+        {/* Gallery Section (renders photos OR quick Studio upload prompt if empty) */}
+        {byKey.gallery && (gallery?.photos?.length > 0 || onOpenMedia) && (
           <motion.div
             initial={{ opacity: 0, y: 18 }}
             whileInView={{ opacity: 1, y: 0 }}
@@ -645,62 +712,101 @@ export default function SitePreviewFrame({
             {regeneratingSectionId === byKey.gallery.id && (
               <SectionShimmerOverlay />
             )}
-            <div
-              className="mb-2 text-[10px] font-medium uppercase tracking-widest"
-              style={{ color: p.muted }}
-            >
-              03 · Gallery
-            </div>
-            <h2
-              className="text-3xl tracking-tight sm:text-4xl"
-              style={{
-                fontFamily: headingFont,
-                fontWeight: theme.font === 'serif' ? 400 : 600,
-              }}
-            >
-              {gallery?.heading || 'Gallery'}
-            </h2>
-            <div
-              className={`mt-6 grid gap-3.5 ${
-                viewport === 'mobile' ? 'grid-cols-1' : 'sm:grid-cols-3'
-              }`}
-            >
-              {gallery.photos.map((photo, idx) => (
-                <motion.figure
-                  key={idx}
-                  initial={{ opacity: 0, scale: 0.96 }}
-                  whileInView={{ opacity: 1, scale: 1 }}
-                  viewport={{ once: true }}
-                  transition={{ ...mood.transition, delay: idx * mood.stagger }}
-                  className="group overflow-hidden"
+            <div className="flex items-end justify-between gap-4">
+              <div>
+                <div
+                  className="mb-2 text-[10px] font-medium uppercase tracking-widest"
+                  style={{ color: p.muted }}
+                >
+                  03 · Gallery
+                </div>
+                <h2
+                  className="text-3xl tracking-tight sm:text-4xl"
                   style={{
-                    backgroundColor: p.surface,
-                    border: `1px solid ${p.border}`,
-                    borderRadius: mood.cardRadius,
+                    fontFamily: headingFont,
+                    fontWeight: theme.font === 'serif' ? 400 : 600,
                   }}
                 >
-                  <div className="overflow-hidden">
-                    <img
-                      src={photo.url}
-                      alt={photo.caption || businessName}
-                      className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-105"
-                    />
-                  </div>
-                  {photo.caption && (
-                    <figcaption
-                      className="px-3.5 py-2.5 text-xs"
-                      style={{ color: p.muted }}
-                    >
-                      {photo.caption}
-                    </figcaption>
-                  )}
-                </motion.figure>
-              ))}
+                  {gallery?.heading || 'Inside & Highlights'}
+                </h2>
+              </div>
+              {onOpenMedia && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    onOpenMedia();
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-full border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100"
+                >
+                  <ImagePlus className="h-3.5 w-3.5" />
+                  <span>Add Photos</span>
+                </button>
+              )}
             </div>
+
+            {gallery?.photos?.length > 0 ? (
+              <div
+                className={`mt-6 grid gap-3.5 ${
+                  viewport === 'mobile' ? 'grid-cols-1' : 'sm:grid-cols-3'
+                }`}
+              >
+                {gallery.photos.map((photo, idx) => (
+                  <motion.figure
+                    key={idx}
+                    initial={{ opacity: 0, scale: 0.96 }}
+                    whileInView={{ opacity: 1, scale: 1 }}
+                    viewport={{ once: true }}
+                    transition={{
+                      ...mood.transition,
+                      delay: idx * mood.stagger,
+                    }}
+                    className="group overflow-hidden"
+                    style={{
+                      backgroundColor: p.surface,
+                      border: `1px solid ${p.border}`,
+                      borderRadius: mood.cardRadius,
+                    }}
+                  >
+                    <div className="overflow-hidden">
+                      <img
+                        src={photo.url}
+                        alt={photo.caption || businessName}
+                        className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
+                    </div>
+                    {photo.caption && (
+                      <figcaption
+                        className="px-3.5 py-2.5 text-xs"
+                        style={{ color: p.muted }}
+                      >
+                        {photo.caption}
+                      </figcaption>
+                    )}
+                  </motion.figure>
+                ))}
+              </div>
+            ) : (
+              <div
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onOpenMedia?.();
+                }}
+                className="mt-5 flex flex-col items-center justify-center rounded-xl border border-dashed border-zinc-300 bg-white/70 px-6 py-10 text-center transition hover:border-indigo-400"
+              >
+                <ImagePlus className="h-5 w-5 text-indigo-500" />
+                <p className="mt-2 text-xs font-medium text-zinc-800">
+                  No gallery photos yet — click to upload your real storefront or product photos
+                </p>
+                <p className="mt-0.5 text-[11px] text-zinc-500">
+                  Hidden automatically on the live public page until you add photos
+                </p>
+              </div>
+            )}
           </motion.div>
         )}
 
-        {/* Contact Section */}
+        {/* Contrasting Accent Visit & Contact Band */}
         {byKey.contact && (
           <motion.div
             initial={{ opacity: 0, y: 18 }}
@@ -708,15 +814,13 @@ export default function SitePreviewFrame({
             viewport={{ once: true, amount: 0.15 }}
             transition={mood.transition}
             onClick={() => onSelectSection(byKey.contact.id)}
-            className={`relative cursor-pointer overflow-hidden px-6 py-12 sm:px-8 transition ${sectionRing('contact')}`}
+            className={`relative cursor-pointer overflow-hidden px-6 py-14 sm:px-8 transition ${sectionRing('contact')}`}
+            style={{ backgroundColor: p.accent, color: p.accentText }}
           >
             {regeneratingSectionId === byKey.contact.id && (
               <SectionShimmerOverlay />
             )}
-            <div
-              className="mb-2 text-[10px] font-medium uppercase tracking-widest"
-              style={{ color: p.muted }}
-            >
+            <div className="mb-2 text-[10px] font-medium uppercase tracking-widest opacity-70">
               Visit & Connect
             </div>
             <h2
@@ -737,20 +841,14 @@ export default function SitePreviewFrame({
                 <div
                   className="flex items-start gap-3 p-4"
                   style={{
-                    backgroundColor: p.surface,
-                    border: `1px solid ${p.border}`,
+                    backgroundColor: 'rgba(255,255,255,0.08)',
+                    border: '1px solid rgba(255,255,255,0.16)',
                     borderRadius: mood.cardRadius,
                   }}
                 >
-                  <MapPin
-                    className="mt-0.5 h-4 w-4 shrink-0"
-                    style={{ color: p.accent }}
-                  />
+                  <MapPin className="mt-0.5 h-4 w-4 shrink-0 opacity-85" />
                   <div>
-                    <div
-                      className="text-[10px] uppercase tracking-widest"
-                      style={{ color: p.muted }}
-                    >
+                    <div className="text-[10px] uppercase tracking-widest opacity-70">
                       Address
                     </div>
                     <p className="mt-1 text-sm">{contact.address}</p>
@@ -761,27 +859,18 @@ export default function SitePreviewFrame({
                 <div
                   className="flex items-start gap-3 p-4"
                   style={{
-                    backgroundColor: p.surface,
-                    border: `1px solid ${p.border}`,
+                    backgroundColor: 'rgba(255,255,255,0.08)',
+                    border: '1px solid rgba(255,255,255,0.16)',
                     borderRadius: mood.cardRadius,
                   }}
                 >
                   {contact.phone ? (
-                    <Phone
-                      className="mt-0.5 h-4 w-4 shrink-0"
-                      style={{ color: p.accent }}
-                    />
+                    <Phone className="mt-0.5 h-4 w-4 shrink-0 opacity-85" />
                   ) : (
-                    <Mail
-                      className="mt-0.5 h-4 w-4 shrink-0"
-                      style={{ color: p.accent }}
-                    />
+                    <Mail className="mt-0.5 h-4 w-4 shrink-0 opacity-85" />
                   )}
                   <div>
-                    <div
-                      className="text-[10px] uppercase tracking-widest"
-                      style={{ color: p.muted }}
-                    >
+                    <div className="text-[10px] uppercase tracking-widest opacity-70">
                       Direct Contact
                     </div>
                     <div className="mt-1 space-y-0.5 text-sm">
@@ -795,20 +884,14 @@ export default function SitePreviewFrame({
                 <div
                   className="flex items-start gap-3 p-4"
                   style={{
-                    backgroundColor: p.surface,
-                    border: `1px solid ${p.border}`,
+                    backgroundColor: 'rgba(255,255,255,0.08)',
+                    border: '1px solid rgba(255,255,255,0.16)',
                     borderRadius: mood.cardRadius,
                   }}
                 >
-                  <Clock
-                    className="mt-0.5 h-4 w-4 shrink-0"
-                    style={{ color: p.accent }}
-                  />
+                  <Clock className="mt-0.5 h-4 w-4 shrink-0 opacity-85" />
                   <div>
-                    <div
-                      className="text-[10px] uppercase tracking-widest"
-                      style={{ color: p.muted }}
-                    >
+                    <div className="text-[10px] uppercase tracking-widest opacity-70">
                       Hours
                     </div>
                     <ul className="mt-1 space-y-0.5 text-sm">
@@ -823,20 +906,14 @@ export default function SitePreviewFrame({
                 <div
                   className="flex items-start gap-3 p-4"
                   style={{
-                    backgroundColor: p.surface,
-                    border: `1px solid ${p.border}`,
+                    backgroundColor: 'rgba(255,255,255,0.08)',
+                    border: '1px solid rgba(255,255,255,0.16)',
                     borderRadius: mood.cardRadius,
                   }}
                 >
-                  <Globe
-                    className="mt-0.5 h-4 w-4 shrink-0"
-                    style={{ color: p.accent }}
-                  />
+                  <Globe className="mt-0.5 h-4 w-4 shrink-0 opacity-85" />
                   <div>
-                    <div
-                      className="text-[10px] uppercase tracking-widest"
-                      style={{ color: p.muted }}
-                    >
+                    <div className="text-[10px] uppercase tracking-widest opacity-70">
                       Links
                     </div>
                     <div className="mt-2 flex flex-wrap gap-2">
@@ -845,8 +922,8 @@ export default function SitePreviewFrame({
                           key={i}
                           className="px-3 py-1 text-xs font-medium"
                           style={{
-                            border: `1px solid ${p.border}`,
-                            backgroundColor: p.bg,
+                            border: '1px solid rgba(255,255,255,0.28)',
+                            backgroundColor: 'rgba(255,255,255,0.1)',
                             borderRadius: mood.buttonRadius,
                           }}
                         >
@@ -864,12 +941,16 @@ export default function SitePreviewFrame({
         {/* Minimal Grounded Footer */}
         <div
           className="flex flex-wrap items-center justify-between gap-2 px-6 py-5 text-xs sm:px-8"
-          style={{ borderTop: `1px solid ${p.border}`, color: p.muted }}
+          style={{
+            backgroundColor: p.accent,
+            color: p.accentText,
+            borderTop: '1px solid rgba(255,255,255,0.12)',
+          }}
         >
-          <span>
+          <span className="opacity-80">
             © {CURRENT_YEAR} {businessName}
           </span>
-          <span>Verified business profile</span>
+          <span className="opacity-70">Verified business profile</span>
         </div>
       </div>
     </motion.div>
