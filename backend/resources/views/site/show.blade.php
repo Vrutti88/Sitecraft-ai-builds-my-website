@@ -139,13 +139,6 @@
         }
     }
     $showHeroAside = !empty($hero['hero_image_url']) || count($quickFacts) > 0;
-
-    $marqueeTokens = array_values(array_filter([
-        $businessName,
-        $project->city,
-        ...array_map(fn ($h) => ($h['label'] ?? '') . ': ' . ($h['value'] ?? ''), $about['highlights'] ?? []),
-        ...array_slice(collect($offerings['categories'] ?? [])->flatMap(fn ($c) => collect($c['items'] ?? [])->pluck('name'))->all(), 0, 4),
-    ]));
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -377,24 +370,6 @@
         .glance-list { display: grid; gap: 14px; }
         .glance-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
         .glance-val { font-size: 14px; font-weight: 500; margin-top: 2px; }
-        .marquee-bar {
-            overflow: hidden;
-            background: var(--accent);
-            color: var(--accent-text);
-            padding: 10px 0;
-        }
-        .marquee-track {
-            display: flex;
-            width: max-content;
-            gap: 28px;
-            white-space: nowrap;
-            font-size: 11px;
-            font-weight: 500;
-            letter-spacing: 0.12em;
-            text-transform: uppercase;
-            animation: marqueeScroll 24s linear infinite;
-        }
-        .marquee-sep { opacity: 0.45; }
         .section-kicker {
             font-size: 11px;
             text-transform: uppercase;
@@ -522,13 +497,9 @@
             0%, 100% { opacity: 1; transform: scale(1); }
             50% { opacity: 0.45; transform: scale(0.85); }
         }
-        @keyframes marqueeScroll {
-            0% { transform: translateX(0); }
-            100% { transform: translateX(-50%); }
-        }
         @media (prefers-reduced-motion: reduce) {
             [data-reveal] { opacity: 1; transform: none; transition: none; }
-            .hero-media, .glance-card, .eyebrow-dot, .marquee-track { animation: none; }
+            .hero-media, .glance-card, .eyebrow-dot { animation: none; }
         }
         @media (max-width: 760px) {
             .hero-grid, .about-grid { grid-template-columns: 1fr; }
@@ -614,17 +585,6 @@
                 @endif
             </div>
         </section>
-    @endif
-
-    @if(count($marqueeTokens) >= 2)
-        <div class="marquee-bar" aria-hidden="true">
-            <div class="marquee-track">
-                @foreach(array_merge($marqueeTokens, $marqueeTokens) as $token)
-                    <span>{{ $token }}</span>
-                    <span class="marquee-sep">✦</span>
-                @endforeach
-            </div>
-        </div>
     @endif
 
     @if($sections->has('about'))

@@ -123,16 +123,6 @@ export default function SitePreviewFrame({
     .filter(Boolean)
     .slice(0, 3);
 
-  // Grounded ticker items for the animated marquee ribbon
-  const marqueeTokens = [
-    businessName,
-    project.city,
-    ...(about?.highlights || []).map((h) => `${h.label}: ${h.value}`),
-    ...(offerings?.categories || [])
-      .flatMap((c) => (c.items || []).map((i) => i.name))
-      .slice(0, 4),
-  ].filter(Boolean);
-
   const showHeroAside =
     Boolean(hero?.hero_image_url) || quickFacts.length > 0;
 
@@ -467,27 +457,6 @@ export default function SitePreviewFrame({
                 </motion.div>
               ) : null}
             </div>
-          </div>
-        )}
-
-        {/* Animated Grounded Highlights Marquee */}
-        {marqueeTokens.length >= 2 && (
-          <div
-            className="overflow-hidden py-2.5"
-            style={{ backgroundColor: p.accent, color: p.accentText }}
-          >
-            <motion.div
-              animate={{ x: ['0%', '-50%'] }}
-              transition={{ duration: 24, repeat: Infinity, ease: 'linear' }}
-              className="flex w-max items-center gap-6 whitespace-nowrap text-[11px] font-medium uppercase tracking-widest"
-            >
-              {[...marqueeTokens, ...marqueeTokens].map((token, idx) => (
-                <span key={idx} className="inline-flex items-center gap-6">
-                  <span>{token}</span>
-                  <span className="opacity-45">✦</span>
-                </span>
-              ))}
-            </motion.div>
           </div>
         )}
 
