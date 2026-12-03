@@ -459,64 +459,54 @@ PROMPT;
     {
         $models = array_values(array_unique([
             $this->model,
-            'gemini-3.5-flash-lite',
-            'gemini-3-flash-preview',
-            'gemini-3.1-flash-lite',
-            'gemini-flash-latest',
             'gemini-flash-lite-latest',
+            'gemini-3.5-flash-lite',
+            'gemini-3.1-flash-lite',
+            'gemini-3-flash-preview',
+            'gemini-flash-latest',
         ]));
 
         $lastError = 'Unknown Gemini API error.';
 
-        foreach ($models as $idx => $model) {
-            $attempts = $idx === 0 ? 2 : 1;
+        foreach ($models as $model) {
+            $url = sprintf(
+                'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s',
+                urlencode($model),
+                urlencode($this->apiKey)
+            );
 
-            for ($attempt = 1; $attempt <= $attempts; $attempt++) {
-                $url = sprintf(
-                    'https://generativelanguage.googleapis.com/v1beta/models/%s:generateContent?key=%s',
-                    urlencode($model),
-                    urlencode($this->apiKey)
-                );
+            try {
+                $response = Http::timeout(15)
+                    ->acceptJson()
+                    ->post($url, $payload);
 
-                try {
-                    $response = Http::timeout(25)
-                        ->acceptJson()
-                        ->post($url, $payload);
-
-                    if ($response->successful()) {
-                        return $response->json() ?? [];
-                    }
-
-                    $status = $response->status();
-                    $errMsg = data_get($response->json(), 'error.message') ?? $response->body();
-                    $lastError = $errMsg;
-
-                    // Fail fast on client/auth/schema errors or quota exhaustion on search grounding
-                    $isQuotaError = $status === 429 && str_contains(strtolower($errMsg), 'quota');
-                    $isTransient = in_array($status, [404, 429, 500, 502, 503, 504], true)
-                        && ! ($isQuotaError && isset($payload['tools']));
-                    if (! $isTransient) {
-                        throw new \RuntimeException('Gemini API error: '.$errMsg);
-                    }
-
-                    Log::warning('Gemini transient error, retrying/failing over', [
-                        'model' => $model,
-                        'attempt' => $attempt,
-                        'status' => $status,
-                        'error' => $errMsg,
-                    ]);
-                } catch (\Illuminate\Http\Client\ConnectionException $e) {
-                    $lastError = $e->getMessage();
-                    Log::warning('Gemini connection timeout, retrying/failing over', [
-                        'model' => $model,
-                        'attempt' => $attempt,
-                        'error' => $lastError,
-                    ]);
+                if ($response->successful()) {
+                    return $response->json() ?? [];
                 }
 
-                if ($attempt < $attempts) {
-                    usleep(800000);
+                $status = $response->status();
+                $errMsg = data_get($response->json(), 'error.message') ?? $response->body();
+                $lastError = $errMsg;
+
+                // Fail fast on client/auth/schema errors or quota exhaustion on search grounding
+                $isQuotaError = $status === 429 && str_contains(strtolower($errMsg), 'quota');
+                $isTransient = in_array($status, [404, 429, 500, 502, 503, 504], true)
+                    && ! ($isQuotaError && isset($payload['tools']));
+                if (! $isTransient) {
+                    throw new \RuntimeException('Gemini API error: '.$errMsg);
                 }
+
+                Log::warning('Gemini transient error, failing over', [
+                    'model' => $model,
+                    'status' => $status,
+                    'error' => $errMsg,
+                ]);
+            } catch (\Illuminate\Http\Client\ConnectionException $e) {
+                $lastError = $e->getMessage();
+                Log::warning('Gemini connection timeout, failing over', [
+                    'model' => $model,
+                    'error' => $lastError,
+                ]);
             }
         }
 
