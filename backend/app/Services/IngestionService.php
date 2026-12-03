@@ -317,6 +317,11 @@ class IngestionService
                 return [];
             }
 
+            $keywords = array_values(array_filter(
+                preg_split('/\s+/', strtolower($query)) ?: [],
+                fn ($w) => mb_strlen($w) >= 3
+            ));
+
             $results = [];
             foreach ($xml->channel->item as $item) {
                 if (count($results) >= 6) {
@@ -325,7 +330,10 @@ class IngestionService
                 $title = trim((string) $item->title);
                 $url = trim((string) $item->link);
                 $snippet = trim((string) $item->description);
-                if ($title !== '' && $url !== '') {
+                $haystack = strtolower($title.' '.$url.' '.$snippet);
+
+                $matches = empty($keywords) || collect($keywords)->contains(fn ($kw) => str_contains($haystack, $kw));
+                if ($title !== '' && $url !== '' && $matches) {
                     $results[] = [
                         'title' => $title,
                         'url' => $url,

@@ -1,4 +1,4 @@
-import { Plus, Sparkles, Trash2 } from 'lucide-react';
+import { Database, Plus, Sparkles, Trash2 } from 'lucide-react';
 
 const STEPS = [
   { key: 'intake', label: '1. Input' },
@@ -14,6 +14,7 @@ export default function TopNav({
   onSelectProject,
   onNewProject,
   onDeleteProject,
+  onOpenProjectsList,
 }) {
   const canVisitVerify = Boolean(activeProject);
   const canVisitStudio = Boolean(activeProject?.sections?.length > 0);
@@ -97,14 +98,25 @@ export default function TopNav({
           })}
         </nav>
 
-        <button
-          type="button"
-          onClick={onNewProject}
-          className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 transition hover:border-zinc-300 hover:bg-zinc-50"
-        >
-          <Plus className="h-3.5 w-3.5 text-zinc-500" />
-          <span>New site</span>
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={onOpenProjectsList}
+            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-2.5 py-1.5 text-xs font-medium text-zinc-700 transition hover:border-zinc-300 hover:text-zinc-950"
+          >
+            <Database className="h-3.5 w-3.5 text-zinc-500" />
+            <span>Projects ({projects.length})</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={onNewProject}
+            className="inline-flex items-center gap-1.5 rounded-md border border-zinc-200 bg-white px-3 py-1.5 text-xs font-medium text-zinc-900 transition hover:border-zinc-300 hover:bg-zinc-50"
+          >
+            <Plus className="h-3.5 w-3.5 text-zinc-500" />
+            <span>New site</span>
+          </button>
+        </div>
       </div>
     </header>
   );

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { api } from './api/client';
 import AiThinkingStepper from './components/AiThinkingStepper';
 import IntakeForm from './components/IntakeForm';
+import ProjectsModal from './components/ProjectsModal';
 import StudioEditor from './components/StudioEditor';
 import TopNav from './components/TopNav';
 import VerificationGate from './components/VerificationGate';
@@ -12,6 +13,7 @@ export default function App() {
   const [currentStep, setCurrentStep] = useState('intake');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [pendingBusinessLabel, setPendingBusinessLabel] = useState('');
+  const [showProjectsModal, setShowProjectsModal] = useState(false);
   const [error, setError] = useState('');
 
   const refreshProjectsList = useCallback(async () => {
@@ -113,6 +115,19 @@ export default function App() {
         onSelectStep={setCurrentStep}
         onSelectProject={handleSelectProject}
         onNewProject={handleNewProject}
+        onDeleteProject={handleDeleteProject}
+        onOpenProjectsList={() => {
+          refreshProjectsList();
+          setShowProjectsModal(true);
+        }}
+      />
+
+      <ProjectsModal
+        isOpen={showProjectsModal}
+        projects={projects}
+        activeProjectId={activeProject?.id}
+        onClose={() => setShowProjectsModal(false)}
+        onSelectProject={handleSelectProject}
         onDeleteProject={handleDeleteProject}
       />
 
