@@ -1,46 +1,62 @@
 import { motion } from 'framer-motion';
-import { Lock, Sparkles } from 'lucide-react';
+import {
+  ArrowRight,
+  Clock,
+  Globe,
+  Lock,
+  Mail,
+  MapPin,
+  Phone,
+  Sparkles,
+} from 'lucide-react';
+import { detectSiteMood } from '../utils/siteMood';
+
+const CURRENT_YEAR = new Date().getFullYear();
 
 const PALETTES = {
   stone: {
     bg: '#FAF9F6',
     surface: '#FFFFFF',
-    subtle: '#F2EFE9',
-    border: '#E5E1D8',
+    subtle: '#F3EFE7',
+    border: '#E6E1D6',
     ink: '#18181B',
     muted: '#66635D',
     accent: '#18181B',
     accentText: '#FAF9F6',
+    glow: 'rgba(24, 24, 27, 0.06)',
   },
   forest: {
     bg: '#F6F7F4',
     surface: '#FFFFFF',
-    subtle: '#EAEFE7',
-    border: '#D8E0D4',
+    subtle: '#E9EFE6',
+    border: '#D6DFD2',
     ink: '#142019',
-    muted: '#546359',
+    muted: '#536258',
     accent: '#1F4D36',
     accentText: '#F6F7F4',
+    glow: 'rgba(31, 77, 54, 0.09)',
   },
   terracotta: {
     bg: '#FBF8F5',
     surface: '#FFFFFF',
-    subtle: '#F4ECE4',
-    border: '#E7DBD0',
+    subtle: '#F4EBE2',
+    border: '#E7DAD0',
     ink: '#211814',
     muted: '#6E5C53',
     accent: '#9A482B',
     accentText: '#FBF8F5',
+    glow: 'rgba(154, 72, 43, 0.09)',
   },
   slate: {
     bg: '#F8FAFC',
     surface: '#FFFFFF',
-    subtle: '#EEF2F6',
+    subtle: '#EDF2F7',
     border: '#DCE3EC',
     ink: '#0F172A',
     muted: '#526074',
     accent: '#1E293B',
     accentText: '#F8FAFC',
+    glow: 'rgba(30, 41, 59, 0.08)',
   },
 };
 
@@ -62,9 +78,12 @@ export default function SitePreviewFrame({
   onSelectSection,
   viewport,
   regeneratingSectionId,
+  motionSeed = 0,
 }) {
   const theme = project.theme || { palette: 'stone', font: 'serif' };
   const p = PALETTES[theme.palette] || PALETTES.stone;
+  const mood = detectSiteMood(project);
+
   const headingFont =
     theme.font === 'serif'
       ? "'Instrument Serif', Georgia, serif"
@@ -81,6 +100,23 @@ export default function SitePreviewFrame({
   const offerings = byKey.offerings?.content;
   const gallery = byKey.gallery?.content;
   const contact = byKey.contact?.content;
+
+  // Grounded quick-glance items strictly from verified contact/about data (never invented)
+  const quickFacts = [
+    contact?.address ? { icon: MapPin, label: 'Location', value: contact.address } : null,
+    contact?.phone ? { icon: Phone, label: 'Phone', value: contact.phone } : null,
+    contact?.hours?.length ? { icon: Clock, label: 'Hours', value: contact.hours[0] } : null,
+    ...(about?.highlights || []).slice(0, 2).map((hl) => ({
+      icon: Sparkles,
+      label: hl.label,
+      value: hl.value,
+    })),
+  ]
+    .filter(Boolean)
+    .slice(0, 3);
+
+  const showHeroAside =
+    Boolean(hero?.hero_image_url) || quickFacts.length > 0;
 
   const sectionRing = (key) =>
     selectedSectionKey === key
@@ -110,75 +146,137 @@ export default function SitePreviewFrame({
           </span>
         </div>
 
-        <span className="font-mono text-[10px] uppercase text-zinc-400">
-          {viewport}
+        <span className="hidden rounded border border-zinc-200 bg-white px-1.5 py-0.5 font-mono text-[10px] text-zinc-500 sm:inline">
+          {mood.label}
         </span>
       </div>
 
-      {/* Rendered Website Surface */}
-      <div style={{ backgroundColor: p.bg, color: p.ink }}>
-        {/* Simulated Site Header */}
-        <div
-          className="flex h-14 items-center justify-between px-6"
+      {/* Rendered Website Surface (key={motionSeed} replays entrance animations cleanly) */}
+      <div key={motionSeed} style={{ backgroundColor: p.bg, color: p.ink }}>
+        {/* Sticky Editorial Header */}
+        <motion.div
+          initial={{ opacity: 0, y: -6 }}
+          animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.4 }}
+          className="flex h-16 items-center justify-between px-6 sm:px-8"
           style={{ borderBottom: `1px solid ${p.border}`, backgroundColor: p.bg }}
         >
-          <div className="flex items-center gap-2.5">
-            {logo && (
+          <div className="flex items-center gap-3">
+            {logo ? (
               <img
                 src={logo.public_url}
                 alt={businessName}
-                className="h-7 w-7 rounded object-cover"
+                className="h-8 w-8 rounded-md object-cover"
                 style={{ border: `1px solid ${p.border}` }}
               />
+            ) : (
+              <span
+                className="flex h-7 w-7 items-center justify-center text-xs font-semibold"
+                style={{
+                  backgroundColor: p.accent,
+                  color: p.accentText,
+                  borderRadius: mood.buttonRadius,
+                }}
+              >
+                {businessName.charAt(0).toUpperCase()}
+              </span>
             )}
             <span className="text-sm font-semibold tracking-tight">
               {businessName}
             </span>
           </div>
+
           {viewport !== 'mobile' && (
-            <div className="hidden gap-5 text-xs sm:flex" style={{ color: p.muted }}>
-              {about && <span>About</span>}
+            <div
+              className="hidden items-center gap-6 text-xs font-medium sm:flex"
+              style={{ color: p.muted }}
+            >
+              {about && <span className="hover:opacity-80">About</span>}
               {offerings?.categories?.length > 0 && (
-                <span>{offerings.heading || 'Offerings'}</span>
+                <span className="hover:opacity-80">
+                  {offerings.heading || 'Offerings'}
+                </span>
               )}
-              {gallery?.photos?.length > 0 && <span>Gallery</span>}
-              {contact && <span>Contact</span>}
+              {gallery?.photos?.length > 0 && (
+                <span className="hover:opacity-80">Gallery</span>
+              )}
+              {contact && (
+                <span
+                  className="px-3 py-1.5 text-[11px] font-medium"
+                  style={{
+                    backgroundColor: p.subtle,
+                    color: p.ink,
+                    borderRadius: mood.buttonRadius,
+                  }}
+                >
+                  Contact
+                </span>
+              )}
             </div>
           )}
-        </div>
+        </motion.div>
 
-        {/* Hero */}
+        {/* Hero Section */}
         {byKey.hero && (
           <div
             onClick={() => onSelectSection(byKey.hero.id)}
-            className={`relative cursor-pointer overflow-hidden px-6 py-12 transition ${sectionRing('hero')}`}
+            className={`relative cursor-pointer overflow-hidden px-6 py-14 sm:px-8 sm:py-16 transition ${sectionRing('hero')}`}
             style={{ borderBottom: `1px solid ${p.border}` }}
           >
             {regeneratingSectionId === byKey.hero.id && <SectionShimmerOverlay />}
+
+            {/* Subtle Ambient Radial Glow & Optional Tech Grid */}
             <div
-              className={`grid items-center gap-8 ${
-                hero?.hero_image_url && viewport !== 'mobile'
+              className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full blur-3xl"
+              style={{ background: p.glow }}
+            />
+            {mood.gridBg && (
+              <div
+                className="pointer-events-none absolute inset-0 opacity-[0.35]"
+                style={{
+                  backgroundImage: `radial-gradient(${p.border} 1px, transparent 1px)`,
+                  backgroundSize: '20px 20px',
+                }}
+              />
+            )}
+
+            <div
+              className={`relative grid items-center gap-10 ${
+                showHeroAside && viewport !== 'mobile'
                   ? 'md:grid-cols-12'
-                  : 'grid-cols-1'
+                  : 'mx-auto max-w-2xl text-center'
               }`}
             >
-              <div
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={mood.transition}
                 className={
-                  hero?.hero_image_url && viewport !== 'mobile'
-                    ? 'md:col-span-7'
-                    : ''
+                  showHeroAside && viewport !== 'mobile' ? 'md:col-span-7' : ''
                 }
               >
                 {hero?.eyebrow && (
                   <div
-                    className="mb-2.5 text-[11px] font-medium uppercase tracking-widest"
-                    style={{ color: p.muted }}
+                    className={`mb-3 inline-flex items-center gap-2 px-2.5 py-1 text-[11px] font-medium uppercase tracking-widest ${
+                      mood.sectionTagStyle === 'italic' ? 'italic' : ''
+                    }`}
+                    style={{
+                      backgroundColor: p.subtle,
+                      color: p.muted,
+                      borderRadius: mood.buttonRadius,
+                      border: `1px solid ${p.border}`,
+                    }}
                   >
-                    {hero.eyebrow}
+                    <span
+                      className="h-1.5 w-1.5 rounded-full animate-pulse"
+                      style={{ backgroundColor: p.accent }}
+                    />
+                    <span>{hero.eyebrow}</span>
                   </div>
                 )}
+
                 <h1
-                  className="text-4xl leading-[1.08] tracking-tight sm:text-5xl"
+                  className="text-4xl leading-[1.06] tracking-tight sm:text-5xl"
                   style={{
                     fontFamily: headingFont,
                     fontWeight: theme.font === 'serif' ? 400 : 600,
@@ -186,54 +284,171 @@ export default function SitePreviewFrame({
                 >
                   {hero?.headline || businessName}
                 </h1>
+
                 {hero?.subheadline && (
                   <p
-                    className="mt-4 max-w-xl text-sm leading-relaxed"
+                    className={`mt-4 max-w-lg text-[15px] leading-relaxed ${
+                      !showHeroAside || viewport === 'mobile' ? 'mx-auto' : ''
+                    }`}
                     style={{ color: p.muted }}
                   >
                     {hero.subheadline}
                   </p>
                 )}
-                {hero?.primary_cta_label && (
-                  <span
-                    className="mt-6 inline-block rounded px-4 py-2 text-xs font-medium"
-                    style={{ backgroundColor: p.accent, color: p.accentText }}
-                  >
-                    {hero.primary_cta_label}
-                  </span>
-                )}
-              </div>
-              {hero?.hero_image_url && (
+
                 <div
-                  className={`overflow-hidden rounded-md ${
+                  className={`mt-7 flex flex-wrap items-center gap-3 ${
+                    !showHeroAside || viewport === 'mobile'
+                      ? 'justify-center'
+                      : ''
+                  }`}
+                >
+                  {hero?.primary_cta_label && (
+                    <motion.span
+                      whileHover={{ y: -1, scale: 1.01 }}
+                      whileTap={{ scale: 0.99 }}
+                      className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-medium"
+                      style={{
+                        backgroundColor: p.accent,
+                        color: p.accentText,
+                        borderRadius: mood.buttonRadius,
+                      }}
+                    >
+                      <span>{hero.primary_cta_label}</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </motion.span>
+                  )}
+
+                  {contact && (
+                    <span
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-medium"
+                      style={{
+                        border: `1px solid ${p.border}`,
+                        backgroundColor: p.surface,
+                        color: p.ink,
+                        borderRadius: mood.buttonRadius,
+                      }}
+                    >
+                      <span>Visit & Hours</span>
+                    </span>
+                  )}
+                </div>
+              </motion.div>
+
+              {/* Hero Right Column: Photo OR Grounded At-a-Glance Card */}
+              {hero?.hero_image_url ? (
+                <motion.div
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  animate={{ opacity: 1, scale: 1 }}
+                  transition={{ ...mood.transition, delay: 0.12 }}
+                  className={`overflow-hidden ${
                     viewport !== 'mobile' ? 'md:col-span-5' : ''
                   }`}
                   style={{
+                    borderRadius: mood.cardRadius,
                     border: `1px solid ${p.border}`,
                     backgroundColor: p.subtle,
                   }}
                 >
-                  <img
+                  <motion.img
+                    animate={{ y: [0, -mood.floatY, 0] }}
+                    transition={{
+                      duration: 6,
+                      repeat: Infinity,
+                      ease: 'easeInOut',
+                    }}
                     src={hero.hero_image_url}
                     alt={hero.hero_image_alt || businessName}
                     className="aspect-[4/3] w-full object-cover"
                   />
-                </div>
-              )}
+                </motion.div>
+              ) : quickFacts.length > 0 ? (
+                <motion.div
+                  initial={{ opacity: 0, y: 18 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ ...mood.transition, delay: 0.12 }}
+                  className={viewport !== 'mobile' ? 'md:col-span-5' : ''}
+                >
+                  <motion.div
+                    animate={{ y: [0, -mood.floatY, 0] }}
+                    transition={{
+                      duration: 6,
+                      repeat: Infinity,
+                      ease: 'easeInOut',
+                    }}
+                    className="p-5"
+                    style={{
+                      backgroundColor: p.surface,
+                      border: `1px solid ${p.border}`,
+                      borderRadius: mood.cardRadius,
+                    }}
+                  >
+                    <div
+                      className="mb-3 flex items-center justify-between border-b pb-2.5 text-[10px] font-medium uppercase tracking-widest"
+                      style={{ borderColor: p.border, color: p.muted }}
+                    >
+                      <span>At a Glance</span>
+                      <span>{project.city || mood.badge}</span>
+                    </div>
+                    <div className="space-y-3">
+                      {quickFacts.map((item, idx) => {
+                        const Icon = item.icon;
+                        return (
+                          <div
+                            key={idx}
+                            className="flex items-start gap-2.5 text-left"
+                          >
+                            <span
+                              className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-md"
+                              style={{
+                                backgroundColor: p.subtle,
+                                color: p.accent,
+                              }}
+                            >
+                              <Icon className="h-3 w-3" />
+                            </span>
+                            <div className="min-w-0">
+                              <div
+                                className="text-[10px] uppercase tracking-wider"
+                                style={{ color: p.muted }}
+                              >
+                                {item.label}
+                              </div>
+                              <div className="text-xs font-medium leading-snug">
+                                {item.value}
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </motion.div>
+                </motion.div>
+              ) : null}
             </div>
           </div>
         )}
 
-        {/* About */}
+        {/* About Section */}
         {byKey.about && (
-          <div
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.15 }}
+            transition={mood.transition}
             onClick={() => onSelectSection(byKey.about.id)}
-            className={`relative cursor-pointer overflow-hidden px-6 py-10 transition ${sectionRing('about')}`}
+            className={`relative cursor-pointer overflow-hidden px-6 py-12 sm:px-8 transition ${sectionRing('about')}`}
             style={{ borderBottom: `1px solid ${p.border}` }}
           >
             {regeneratingSectionId === byKey.about.id && <SectionShimmerOverlay />}
+            <div
+              className="mb-2 text-[10px] font-medium uppercase tracking-widest"
+              style={{ color: p.muted }}
+            >
+              01 · Story
+            </div>
             <h2
-              className="text-2xl sm:text-3xl"
+              className="text-3xl tracking-tight sm:text-4xl"
               style={{
                 fontFamily: headingFont,
                 fontWeight: theme.font === 'serif' ? 400 : 600,
@@ -242,14 +457,14 @@ export default function SitePreviewFrame({
               {about?.heading || 'About'}
             </h2>
             <div
-              className={`mt-4 grid gap-6 ${
+              className={`mt-5 grid gap-8 ${
                 about?.highlights?.length > 0 && viewport !== 'mobile'
                   ? 'md:grid-cols-12'
                   : ''
               }`}
             >
               <div
-                className={`space-y-3 text-sm leading-relaxed ${
+                className={`space-y-4 text-[15px] leading-relaxed ${
                   about?.highlights?.length > 0 && viewport !== 'mobile'
                     ? 'md:col-span-7'
                     : ''
@@ -262,49 +477,64 @@ export default function SitePreviewFrame({
               </div>
               {about?.highlights?.length > 0 && (
                 <div
-                  className={`rounded-md p-4 ${
+                  className={`grid gap-2.5 ${
                     viewport !== 'mobile' ? 'md:col-span-5' : ''
                   }`}
-                  style={{
-                    backgroundColor: p.surface,
-                    border: `1px solid ${p.border}`,
-                  }}
                 >
-                  <div className="space-y-3">
-                    {about.highlights.map((hl, i) => (
+                  {about.highlights.map((hl, i) => (
+                    <motion.div
+                      key={i}
+                      initial={{ opacity: 0, x: 10 }}
+                      whileInView={{ opacity: 1, x: 0 }}
+                      viewport={{ once: true }}
+                      transition={{ ...mood.transition, delay: i * mood.stagger }}
+                      className="px-4 py-3"
+                      style={{
+                        backgroundColor: p.surface,
+                        border: `1px solid ${p.border}`,
+                        borderLeft: `3px solid ${p.accent}`,
+                        borderRadius: mood.cardRadius,
+                      }}
+                    >
                       <div
-                        key={i}
-                        className="pb-2.5 last:border-b-0 last:pb-0"
-                        style={{ borderBottom: `1px solid ${p.border}` }}
+                        className="text-[10px] uppercase tracking-widest"
+                        style={{ color: p.muted }}
                       >
-                        <div
-                          className="text-[10px] uppercase tracking-wider"
-                          style={{ color: p.muted }}
-                        >
-                          {hl.label}
-                        </div>
-                        <div className="text-sm font-medium">{hl.value}</div>
+                        {hl.label}
                       </div>
-                    ))}
-                  </div>
+                      <div className="mt-0.5 text-sm font-semibold">
+                        {hl.value}
+                      </div>
+                    </motion.div>
+                  ))}
                 </div>
               )}
             </div>
-          </div>
+          </motion.div>
         )}
 
-        {/* Offerings */}
+        {/* Offerings Section */}
         {byKey.offerings && (
-          <div
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.12 }}
+            transition={mood.transition}
             onClick={() => onSelectSection(byKey.offerings.id)}
-            className={`relative cursor-pointer overflow-hidden px-6 py-10 transition ${sectionRing('offerings')}`}
+            className={`relative cursor-pointer overflow-hidden px-6 py-12 sm:px-8 transition ${sectionRing('offerings')}`}
             style={{ borderBottom: `1px solid ${p.border}` }}
           >
             {regeneratingSectionId === byKey.offerings.id && (
               <SectionShimmerOverlay />
             )}
+            <div
+              className="mb-2 text-[10px] font-medium uppercase tracking-widest"
+              style={{ color: p.muted }}
+            >
+              02 · Offerings
+            </div>
             <h2
-              className="text-2xl sm:text-3xl"
+              className="text-3xl tracking-tight sm:text-4xl"
               style={{
                 fontFamily: headingFont,
                 fontWeight: theme.font === 'serif' ? 400 : 600,
@@ -313,20 +543,31 @@ export default function SitePreviewFrame({
               {offerings?.heading || 'Offerings'}
             </h2>
             {offerings?.intro && (
-              <p className="mt-2 text-sm" style={{ color: p.muted }}>
+              <p className="mt-2 max-w-xl text-sm" style={{ color: p.muted }}>
                 {offerings.intro}
               </p>
             )}
-            <div className="mt-6 space-y-6">
+            <div className="mt-7 space-y-7">
               {(offerings?.categories || []).map((cat, ci) => (
                 <div key={ci}>
                   {cat.name && (
-                    <h3
-                      className="mb-2.5 text-xs font-medium uppercase tracking-wider"
-                      style={{ color: p.muted }}
+                    <div
+                      className="mb-3 flex items-center justify-between border-b pb-2"
+                      style={{ borderColor: p.border }}
                     >
-                      {cat.name}
-                    </h3>
+                      <h3
+                        className="text-xs font-semibold uppercase tracking-widest"
+                        style={{ color: p.muted }}
+                      >
+                        {cat.name}
+                      </h3>
+                      <span
+                        className="text-[11px]"
+                        style={{ color: p.muted }}
+                      >
+                        {(cat.items || []).length} items
+                      </span>
+                    </div>
                   )}
                   <div
                     className={`grid gap-3 ${
@@ -334,20 +575,35 @@ export default function SitePreviewFrame({
                     }`}
                   >
                     {(cat.items || []).map((item, ii) => (
-                      <div
+                      <motion.div
                         key={ii}
-                        className="rounded-md p-3.5"
+                        initial={{ opacity: 0, y: 10 }}
+                        whileInView={{ opacity: 1, y: 0 }}
+                        viewport={{ once: true }}
+                        whileHover={{ y: -2 }}
+                        transition={{
+                          ...mood.transition,
+                          delay: ii * mood.stagger,
+                        }}
+                        className="flex flex-col justify-between p-4 transition-colors"
                         style={{
                           backgroundColor: p.surface,
                           border: `1px solid ${p.border}`,
+                          borderRadius: mood.cardRadius,
                         }}
                       >
-                        <div className="flex items-baseline justify-between gap-2">
-                          <span className="text-sm font-semibold">{item.name}</span>
+                        <div className="flex items-start justify-between gap-3">
+                          <span className="text-sm font-semibold leading-snug">
+                            {item.name}
+                          </span>
                           {item.price && (
                             <span
-                              className="text-xs font-medium"
-                              style={{ color: p.accent }}
+                              className="shrink-0 px-2 py-0.5 text-xs font-semibold"
+                              style={{
+                                backgroundColor: p.subtle,
+                                color: p.accent,
+                                borderRadius: mood.buttonRadius,
+                              }}
                             >
                               {item.price}
                             </span>
@@ -355,13 +611,13 @@ export default function SitePreviewFrame({
                         </div>
                         {item.description && (
                           <p
-                            className="mt-1 text-xs leading-relaxed"
+                            className="mt-1.5 text-xs leading-relaxed"
                             style={{ color: p.muted }}
                           >
                             {item.description}
                           </p>
                         )}
-                      </div>
+                      </motion.div>
                     ))}
                   </div>
                 </div>
@@ -372,21 +628,31 @@ export default function SitePreviewFrame({
                 </p>
               )}
             </div>
-          </div>
+          </motion.div>
         )}
 
-        {/* Gallery */}
+        {/* Gallery Section */}
         {byKey.gallery && gallery?.photos?.length > 0 && (
-          <div
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.15 }}
+            transition={mood.transition}
             onClick={() => onSelectSection(byKey.gallery.id)}
-            className={`relative cursor-pointer overflow-hidden px-6 py-10 transition ${sectionRing('gallery')}`}
+            className={`relative cursor-pointer overflow-hidden px-6 py-12 sm:px-8 transition ${sectionRing('gallery')}`}
             style={{ borderBottom: `1px solid ${p.border}` }}
           >
             {regeneratingSectionId === byKey.gallery.id && (
               <SectionShimmerOverlay />
             )}
+            <div
+              className="mb-2 text-[10px] font-medium uppercase tracking-widest"
+              style={{ color: p.muted }}
+            >
+              03 · Gallery
+            </div>
             <h2
-              className="text-2xl sm:text-3xl"
+              className="text-3xl tracking-tight sm:text-4xl"
               style={{
                 fontFamily: headingFont,
                 fontWeight: theme.font === 'serif' ? 400 : 600,
@@ -395,49 +661,66 @@ export default function SitePreviewFrame({
               {gallery?.heading || 'Gallery'}
             </h2>
             <div
-              className={`mt-5 grid gap-3 ${
+              className={`mt-6 grid gap-3.5 ${
                 viewport === 'mobile' ? 'grid-cols-1' : 'sm:grid-cols-3'
               }`}
             >
               {gallery.photos.map((photo, idx) => (
-                <figure
+                <motion.figure
                   key={idx}
-                  className="overflow-hidden rounded-md"
+                  initial={{ opacity: 0, scale: 0.96 }}
+                  whileInView={{ opacity: 1, scale: 1 }}
+                  viewport={{ once: true }}
+                  transition={{ ...mood.transition, delay: idx * mood.stagger }}
+                  className="group overflow-hidden"
                   style={{
                     backgroundColor: p.surface,
                     border: `1px solid ${p.border}`,
+                    borderRadius: mood.cardRadius,
                   }}
                 >
-                  <img
-                    src={photo.url}
-                    alt={photo.caption || businessName}
-                    className="aspect-[4/3] w-full object-cover"
-                  />
+                  <div className="overflow-hidden">
+                    <img
+                      src={photo.url}
+                      alt={photo.caption || businessName}
+                      className="aspect-[4/3] w-full object-cover transition duration-500 group-hover:scale-105"
+                    />
+                  </div>
                   {photo.caption && (
                     <figcaption
-                      className="px-3 py-2 text-xs"
+                      className="px-3.5 py-2.5 text-xs"
                       style={{ color: p.muted }}
                     >
                       {photo.caption}
                     </figcaption>
                   )}
-                </figure>
+                </motion.figure>
               ))}
             </div>
-          </div>
+          </motion.div>
         )}
 
-        {/* Contact */}
+        {/* Contact Section */}
         {byKey.contact && (
-          <div
+          <motion.div
+            initial={{ opacity: 0, y: 18 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, amount: 0.15 }}
+            transition={mood.transition}
             onClick={() => onSelectSection(byKey.contact.id)}
-            className={`relative cursor-pointer overflow-hidden px-6 py-10 transition ${sectionRing('contact')}`}
+            className={`relative cursor-pointer overflow-hidden px-6 py-12 sm:px-8 transition ${sectionRing('contact')}`}
           >
             {regeneratingSectionId === byKey.contact.id && (
               <SectionShimmerOverlay />
             )}
+            <div
+              className="mb-2 text-[10px] font-medium uppercase tracking-widest"
+              style={{ color: p.muted }}
+            >
+              Visit & Connect
+            </div>
             <h2
-              className="text-2xl sm:text-3xl"
+              className="text-3xl tracking-tight sm:text-4xl"
               style={{
                 fontFamily: headingFont,
                 fontWeight: theme.font === 'serif' ? 400 : 600,
@@ -446,101 +729,148 @@ export default function SitePreviewFrame({
               {contact?.heading || 'Visit & Contact'}
             </h2>
             <div
-              className={`mt-5 grid gap-3 ${
+              className={`mt-6 grid gap-3.5 ${
                 viewport === 'mobile' ? 'grid-cols-1' : 'sm:grid-cols-2'
               }`}
             >
               {contact?.address && (
                 <div
-                  className="rounded-md p-4"
+                  className="flex items-start gap-3 p-4"
                   style={{
                     backgroundColor: p.surface,
                     border: `1px solid ${p.border}`,
+                    borderRadius: mood.cardRadius,
                   }}
                 >
-                  <div
-                    className="text-[10px] uppercase tracking-wider"
-                    style={{ color: p.muted }}
-                  >
-                    Address
+                  <MapPin
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    style={{ color: p.accent }}
+                  />
+                  <div>
+                    <div
+                      className="text-[10px] uppercase tracking-widest"
+                      style={{ color: p.muted }}
+                    >
+                      Address
+                    </div>
+                    <p className="mt-1 text-sm">{contact.address}</p>
                   </div>
-                  <p className="mt-1 text-sm">{contact.address}</p>
                 </div>
               )}
               {(contact?.phone || contact?.email) && (
                 <div
-                  className="rounded-md p-4"
+                  className="flex items-start gap-3 p-4"
                   style={{
                     backgroundColor: p.surface,
                     border: `1px solid ${p.border}`,
+                    borderRadius: mood.cardRadius,
                   }}
                 >
-                  <div
-                    className="text-[10px] uppercase tracking-wider"
-                    style={{ color: p.muted }}
-                  >
-                    Direct Contact
-                  </div>
-                  <div className="mt-1 space-y-0.5 text-sm">
-                    {contact.phone && <div>{contact.phone}</div>}
-                    {contact.email && <div>{contact.email}</div>}
+                  {contact.phone ? (
+                    <Phone
+                      className="mt-0.5 h-4 w-4 shrink-0"
+                      style={{ color: p.accent }}
+                    />
+                  ) : (
+                    <Mail
+                      className="mt-0.5 h-4 w-4 shrink-0"
+                      style={{ color: p.accent }}
+                    />
+                  )}
+                  <div>
+                    <div
+                      className="text-[10px] uppercase tracking-widest"
+                      style={{ color: p.muted }}
+                    >
+                      Direct Contact
+                    </div>
+                    <div className="mt-1 space-y-0.5 text-sm">
+                      {contact.phone && <div>{contact.phone}</div>}
+                      {contact.email && <div>{contact.email}</div>}
+                    </div>
                   </div>
                 </div>
               )}
               {contact?.hours?.length > 0 && (
                 <div
-                  className="rounded-md p-4"
+                  className="flex items-start gap-3 p-4"
                   style={{
                     backgroundColor: p.surface,
                     border: `1px solid ${p.border}`,
+                    borderRadius: mood.cardRadius,
                   }}
                 >
-                  <div
-                    className="text-[10px] uppercase tracking-wider"
-                    style={{ color: p.muted }}
-                  >
-                    Hours
+                  <Clock
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    style={{ color: p.accent }}
+                  />
+                  <div>
+                    <div
+                      className="text-[10px] uppercase tracking-widest"
+                      style={{ color: p.muted }}
+                    >
+                      Hours
+                    </div>
+                    <ul className="mt-1 space-y-0.5 text-sm">
+                      {contact.hours.map((h, i) => (
+                        <li key={i}>{h}</li>
+                      ))}
+                    </ul>
                   </div>
-                  <ul className="mt-1 space-y-0.5 text-sm">
-                    {contact.hours.map((h, i) => (
-                      <li key={i}>{h}</li>
-                    ))}
-                  </ul>
                 </div>
               )}
               {contact?.social_links?.length > 0 && (
                 <div
-                  className="rounded-md p-4"
+                  className="flex items-start gap-3 p-4"
                   style={{
                     backgroundColor: p.surface,
                     border: `1px solid ${p.border}`,
+                    borderRadius: mood.cardRadius,
                   }}
                 >
-                  <div
-                    className="text-[10px] uppercase tracking-wider"
-                    style={{ color: p.muted }}
-                  >
-                    Links
-                  </div>
-                  <div className="mt-2 flex flex-wrap gap-2">
-                    {contact.social_links.map((l, i) => (
-                      <span
-                        key={i}
-                        className="rounded px-2.5 py-1 text-xs"
-                        style={{
-                          border: `1px solid ${p.border}`,
-                          backgroundColor: p.bg,
-                        }}
-                      >
-                        {l.platform || 'Link'}
-                      </span>
-                    ))}
+                  <Globe
+                    className="mt-0.5 h-4 w-4 shrink-0"
+                    style={{ color: p.accent }}
+                  />
+                  <div>
+                    <div
+                      className="text-[10px] uppercase tracking-widest"
+                      style={{ color: p.muted }}
+                    >
+                      Links
+                    </div>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {contact.social_links.map((l, i) => (
+                        <span
+                          key={i}
+                          className="px-3 py-1 text-xs font-medium"
+                          style={{
+                            border: `1px solid ${p.border}`,
+                            backgroundColor: p.bg,
+                            borderRadius: mood.buttonRadius,
+                          }}
+                        >
+                          {l.platform || 'Link'}
+                        </span>
+                      ))}
+                    </div>
                   </div>
                 </div>
               )}
             </div>
-          </div>
+          </motion.div>
         )}
+
+        {/* Minimal Grounded Footer */}
+        <div
+          className="flex flex-wrap items-center justify-between gap-2 px-6 py-5 text-xs sm:px-8"
+          style={{ borderTop: `1px solid ${p.border}`, color: p.muted }}
+        >
+          <span>
+            © {CURRENT_YEAR} {businessName}
+          </span>
+          <span>Verified business profile</span>
+        </div>
       </div>
     </motion.div>
   );

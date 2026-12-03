@@ -65,6 +65,7 @@ class WebsiteController extends Controller
             'theme' => ['sometimes', 'array'],
             'theme.palette' => ['sometimes', 'string', 'in:stone,forest,terracotta,slate'],
             'theme.font' => ['sometimes', 'string', 'in:serif,sans'],
+            'theme.mood' => ['sometimes', 'string', 'in:auto,warm_craft,editorial_luxe,modern_tech,classic_local'],
             'site_meta' => ['sometimes', 'array'],
         ]);
 

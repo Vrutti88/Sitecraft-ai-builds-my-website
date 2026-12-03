@@ -9,6 +9,7 @@ import {
   Eye,
   EyeOff,
   Monitor,
+  Play,
   Plus,
   Rocket,
   Save,
@@ -19,6 +20,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { api } from '../api/client';
+import { detectSiteMood, SITE_MOODS } from '../utils/siteMood';
 import SitePreviewFrame from './SitePreviewFrame';
 
 const PALETTES = [
@@ -40,6 +42,7 @@ export default function StudioEditor({
   const [regenPrompts, setRegenPrompts] = useState({});
   const [slugInput, setSlugInput] = useState(project.slug || '');
   const [viewport, setViewport] = useState('desktop');
+  const [motionSeed, setMotionSeed] = useState(0);
   const [savingSectionId, setSavingSectionId] = useState(null);
   const [regeneratingSectionId, setRegeneratingSectionId] = useState(null);
   const [isPublishing, setIsPublishing] = useState(false);
@@ -71,6 +74,9 @@ export default function StudioEditor({
     try {
       const res = await api.updateSettings(project.id, { theme: nextTheme });
       onProjectUpdated(res.project);
+      if (patch.mood) {
+        setMotionSeed((n) => n + 1);
+      }
     } catch (err) {
       setError(err.message);
     }
@@ -192,6 +198,7 @@ export default function StudioEditor({
   };
 
   const photos = (project.assets || []).filter((a) => a.asset_kind === 'photo');
+  const activeMood = detectSiteMood(project);
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-zinc-50 text-zinc-950">
@@ -265,7 +272,7 @@ export default function StudioEditor({
             </span>
           )}
 
-          {/* Theme Palette & Font */}
+          {/* Theme Palette, Font & Motion Style */}
           <div className="hidden items-center gap-1.5 border-r border-zinc-200 pr-2.5 lg:flex">
             {PALETTES.map((pal) => {
               const active = (project.theme?.palette || 'stone') === pal.key;
@@ -295,6 +302,28 @@ export default function StudioEditor({
               className="ml-1 rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[10px] uppercase text-zinc-600 hover:border-zinc-300"
             >
               {project.theme?.font || 'serif'}
+            </button>
+            <select
+              aria-label="Website style and animation mood"
+              value={project.theme?.mood || 'auto'}
+              onChange={(e) => handleThemeChange({ mood: e.target.value })}
+              className="rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[10px] text-zinc-700 focus:border-zinc-400 focus:outline-none"
+            >
+              <option value="auto">Auto ({activeMood.label})</option>
+              {Object.values(SITE_MOODS).map((m) => (
+                <option key={m.key} value={m.key}>
+                  {m.label}
+                </option>
+              ))}
+            </select>
+            <button
+              type="button"
+              onClick={() => setMotionSeed((n) => n + 1)}
+              title="Replay entrance animations"
+              className="inline-flex items-center gap-1 rounded border border-zinc-200 bg-zinc-50 px-1.5 py-0.5 font-mono text-[10px] text-zinc-600 hover:border-zinc-300 hover:text-zinc-950"
+            >
+              <Play className="h-2.5 w-2.5" />
+              <span>Motion</span>
             </button>
           </div>
 
@@ -538,6 +567,7 @@ export default function StudioEditor({
             onSelectSection={(id) => setSelectedId(id)}
             viewport={viewport}
             regeneratingSectionId={regeneratingSectionId}
+            motionSeed={motionSeed}
           />
         </main>
       </div>

@@ -7,42 +7,46 @@
         'stone' => [
             'bg' => '#FAF9F6',
             'surface' => '#FFFFFF',
-            'subtle' => '#F2EFE9',
-            'border' => '#E5E1D8',
+            'subtle' => '#F3EFE7',
+            'border' => '#E6E1D6',
             'ink' => '#18181B',
             'muted' => '#66635D',
             'accent' => '#18181B',
             'accentText' => '#FAF9F6',
+            'glow' => 'rgba(24, 24, 27, 0.06)',
         ],
         'forest' => [
             'bg' => '#F6F7F4',
             'surface' => '#FFFFFF',
-            'subtle' => '#EAEFE7',
-            'border' => '#D8E0D4',
+            'subtle' => '#E9EFE6',
+            'border' => '#D6DFD2',
             'ink' => '#142019',
-            'muted' => '#546359',
+            'muted' => '#536258',
             'accent' => '#1F4D36',
             'accentText' => '#F6F7F4',
+            'glow' => 'rgba(31, 77, 54, 0.09)',
         ],
         'terracotta' => [
             'bg' => '#FBF8F5',
             'surface' => '#FFFFFF',
-            'subtle' => '#F4ECE4',
-            'border' => '#E7DBD0',
+            'subtle' => '#F4EBE2',
+            'border' => '#E7DAD0',
             'ink' => '#211814',
             'muted' => '#6E5C53',
             'accent' => '#9A482B',
             'accentText' => '#FBF8F5',
+            'glow' => 'rgba(154, 72, 43, 0.09)',
         ],
         'slate' => [
             'bg' => '#F8FAFC',
             'surface' => '#FFFFFF',
-            'subtle' => '#EEF2F6',
+            'subtle' => '#EDF2F7',
             'border' => '#DCE3EC',
             'ink' => '#0F172A',
             'muted' => '#526074',
             'accent' => '#1E293B',
             'accentText' => '#F8FAFC',
+            'glow' => 'rgba(30, 41, 59, 0.08)',
         ],
     ];
 
@@ -53,6 +57,88 @@
     $offerings = $sections->get('offerings')?->content ?? [];
     $gallery = $sections->get('gallery')?->content ?? [];
     $contact = $sections->get('contact')?->content ?? [];
+
+    $moodConfigs = [
+        'warm_craft' => [
+            'badge' => 'Artisanal & Hospitality',
+            'btnRadius' => '9999px',
+            'cardRadius' => '14px',
+            'eyebrowStyle' => 'italic',
+            'gridBg' => false,
+            'duration' => '0.68s',
+            'ease' => 'cubic-bezier(0.22, 1, 0.36, 1)',
+            'floatPx' => '5px',
+        ],
+        'editorial_luxe' => [
+            'badge' => 'Studio & Boutique',
+            'btnRadius' => '2px',
+            'cardRadius' => '4px',
+            'eyebrowStyle' => 'normal',
+            'gridBg' => false,
+            'duration' => '0.82s',
+            'ease' => 'cubic-bezier(0.16, 1, 0.3, 1)',
+            'floatPx' => '3px',
+        ],
+        'modern_tech' => [
+            'badge' => 'Tech & Professional',
+            'btnRadius' => '8px',
+            'cardRadius' => '12px',
+            'eyebrowStyle' => 'normal',
+            'gridBg' => true,
+            'duration' => '0.5s',
+            'ease' => 'cubic-bezier(0.22, 1, 0.36, 1)',
+            'floatPx' => '4px',
+        ],
+        'classic_local' => [
+            'badge' => 'Local Business',
+            'btnRadius' => '8px',
+            'cardRadius' => '12px',
+            'eyebrowStyle' => 'normal',
+            'gridBg' => false,
+            'duration' => '0.58s',
+            'ease' => 'cubic-bezier(0.22, 1, 0.36, 1)',
+            'floatPx' => '4px',
+        ],
+    ];
+
+    $moodOverride = $theme['mood'] ?? 'auto';
+    if ($moodOverride !== 'auto' && isset($moodConfigs[$moodOverride])) {
+        $moodKey = $moodOverride;
+    } else {
+        $haystack = strtolower(implode(' ', [
+            (string) data_get($project->site_meta, 'category', ''),
+            (string) ($hero['eyebrow'] ?? ''),
+            (string) $businessName,
+        ]));
+        if (preg_match('/(bakery|bake|cafe|coffee|roaster|restaurant|bistro|kitchen|food|sweet|pastry|tea|dining|pizza|dessert|florist|flower)/', $haystack)) {
+            $moodKey = 'warm_craft';
+        } elseif (preg_match('/(salon|spa|beauty|boutique|jewelry|jewel|fashion|yoga|wellness|photo|interior|architect|gallery|atelier|bridal)/', $haystack)) {
+            $moodKey = 'editorial_luxe';
+        } elseif (preg_match('/(tech|software|agency|consult|digital|marketing|clinic|dental|doctor|legal|law|finance|fitness|gym|academy|repair|\bit\b)/', $haystack)) {
+            $moodKey = 'modern_tech';
+        } else {
+            $moodKey = 'classic_local';
+        }
+    }
+    $mood = $moodConfigs[$moodKey];
+
+    $quickFacts = [];
+    if (!empty($contact['address'])) {
+        $quickFacts[] = ['label' => 'Location', 'value' => $contact['address']];
+    }
+    if (!empty($contact['phone'])) {
+        $quickFacts[] = ['label' => 'Phone', 'value' => $contact['phone']];
+    }
+    if (!empty($contact['hours'][0])) {
+        $quickFacts[] = ['label' => 'Hours', 'value' => $contact['hours'][0]];
+    }
+    foreach (array_slice($about['highlights'] ?? [], 0, 2) as $hl) {
+        if (count($quickFacts) >= 3) break;
+        if (!empty($hl['label']) && !empty($hl['value'])) {
+            $quickFacts[] = ['label' => $hl['label'], 'value' => $hl['value']];
+        }
+    }
+    $showHeroAside = !empty($hero['hero_image_url']) || count($quickFacts) > 0;
 @endphp
 <!DOCTYPE html>
 <html lang="en">
@@ -73,7 +159,13 @@
             --muted: {{ $p['muted'] }};
             --accent: {{ $p['accent'] }};
             --accent-text: {{ $p['accentText'] }};
+            --glow: {{ $p['glow'] }};
+            --btn-radius: {{ $mood['btnRadius'] }};
+            --card-radius: {{ $mood['cardRadius'] }};
             --heading-font: {{ $fontKey === 'serif' ? "'Instrument Serif', Georgia, serif" : "'Inter', system-ui, sans-serif" }};
+            --reveal-duration: {{ $mood['duration'] }};
+            --reveal-ease: {{ $mood['ease'] }};
+            --float-px: {{ $mood['floatPx'] }};
         }
         * { box-sizing: border-box; }
         html { scroll-behavior: smooth; }
@@ -99,6 +191,7 @@
             position: sticky;
             top: 0;
             z-index: 20;
+            backdrop-filter: blur(8px);
         }
         .nav-inner {
             display: flex;
@@ -124,99 +217,227 @@
             border-radius: 6px;
             border: 1px solid var(--border);
         }
-        nav { display: flex; gap: 24px; font-size: 14px; color: var(--muted); }
+        .brand-mark {
+            width: 30px;
+            height: 30px;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            background: var(--accent);
+            color: var(--accent-text);
+            border-radius: var(--btn-radius);
+            font-size: 13px;
+            font-weight: 600;
+        }
+        nav { display: flex; align-items: center; gap: 24px; font-size: 13px; font-weight: 500; color: var(--muted); }
         nav a { color: inherit; text-decoration: none; transition: color 0.15s; }
         nav a:hover { color: var(--ink); }
-        section { padding: 72px 0; border-bottom: 1px solid var(--border); }
+        .nav-pill {
+            background: var(--subtle);
+            color: var(--ink);
+            padding: 7px 14px;
+            border-radius: var(--btn-radius);
+        }
+        section { position: relative; overflow: hidden; padding: 72px 0; border-bottom: 1px solid var(--border); }
         section:last-of-type { border-bottom: none; }
         h1, h2 {
             font-family: var(--heading-font);
             font-weight: {{ $fontKey === 'serif' ? '400' : '600' }};
             letter-spacing: -0.02em;
-            line-height: 1.1;
+            line-height: 1.08;
             margin: 0;
         }
+        .hero-glow {
+            position: absolute;
+            top: -90px;
+            right: -90px;
+            width: 340px;
+            height: 340px;
+            border-radius: 9999px;
+            background: var(--glow);
+            filter: blur(60px);
+            pointer-events: none;
+        }
+        .hero-dots {
+            position: absolute;
+            inset: 0;
+            opacity: 0.35;
+            background-image: radial-gradient(var(--border) 1px, transparent 1px);
+            background-size: 20px 20px;
+            pointer-events: none;
+        }
         .hero-grid {
+            position: relative;
             display: grid;
-            grid-template-columns: {{ !empty($hero['hero_image_url']) ? '1.15fr 0.85fr' : '1fr' }};
+            grid-template-columns: {{ $showHeroAside ? '1.15fr 0.85fr' : '1fr' }};
             gap: 48px;
             align-items: center;
+            {{ $showHeroAside ? '' : 'max-width: 720px; margin: 0 auto; text-align: center;' }}
         }
         .eyebrow {
-            font-size: 12px;
-            letter-spacing: 0.08em;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 11px;
+            letter-spacing: 0.09em;
             text-transform: uppercase;
+            font-style: {{ $mood['eyebrowStyle'] }};
             color: var(--muted);
-            margin-bottom: 14px;
+            background: var(--subtle);
+            border: 1px solid var(--border);
+            border-radius: var(--btn-radius);
+            padding: 5px 12px;
+            margin-bottom: 16px;
             font-weight: 500;
         }
-        .hero-title { font-size: clamp(40px, 5.2vw, 64px); margin-bottom: 18px; }
-        .hero-sub { font-size: 17px; color: var(--muted); max-width: 56ch; margin: 0 0 28px; }
+        .eyebrow-dot {
+            width: 6px;
+            height: 6px;
+            border-radius: 9999px;
+            background: var(--accent);
+            animation: pulseDot 2.2s ease-in-out infinite;
+        }
+        .hero-title { font-size: clamp(40px, 5.2vw, 62px); margin-bottom: 18px; }
+        .hero-sub { font-size: 17px; color: var(--muted); max-width: 52ch; margin: {{ $showHeroAside ? '0 0 28px' : '0 auto 28px' }}; }
+        .hero-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px;
+            align-items: center;
+            {{ $showHeroAside ? '' : 'justify-content: center;' }}
+        }
         .btn {
-            display: inline-block;
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
             background: var(--accent);
             color: var(--accent-text);
             padding: 12px 22px;
-            border-radius: 6px;
+            border-radius: var(--btn-radius);
             text-decoration: none;
             font-size: 14px;
             font-weight: 500;
+            transition: transform 0.2s ease, opacity 0.2s ease;
         }
+        .btn:hover { transform: translateY(-1px); opacity: 0.94; }
+        .btn-ghost {
+            display: inline-flex;
+            align-items: center;
+            background: var(--surface);
+            color: var(--ink);
+            border: 1px solid var(--border);
+            padding: 12px 18px;
+            border-radius: var(--btn-radius);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            transition: border-color 0.2s ease;
+        }
+        .btn-ghost:hover { border-color: var(--ink); }
         .hero-media {
-            border-radius: 10px;
+            border-radius: var(--card-radius);
             overflow: hidden;
             border: 1px solid var(--border);
             background: var(--subtle);
             aspect-ratio: 4 / 3;
+            animation: gentleFloat 6s ease-in-out infinite;
         }
         .hero-media img { width: 100%; height: 100%; object-fit: cover; display: block; }
-        .section-title { font-size: clamp(28px, 3.5vw, 40px); margin-bottom: 20px; }
-        .about-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 40px; align-items: start; }
-        .story p { margin: 0 0 16px; color: var(--muted); font-size: 16px; }
-        .highlights {
+        .glance-card {
             background: var(--surface);
             border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 20px;
-            display: grid;
-            gap: 14px;
+            border-radius: var(--card-radius);
+            padding: 22px;
+            animation: gentleFloat 6s ease-in-out infinite;
         }
-        .highlight-item { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
-        .highlight-item:last-child { border-bottom: none; padding-bottom: 0; }
-        .highlight-label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; }
-        .highlight-val { font-size: 15px; font-weight: 500; margin-top: 2px; }
+        .glance-head {
+            display: flex;
+            justify-content: space-between;
+            font-size: 10px;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--muted);
+            padding-bottom: 12px;
+            margin-bottom: 14px;
+            border-bottom: 1px solid var(--border);
+        }
+        .glance-list { display: grid; gap: 14px; }
+        .glance-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+        .glance-val { font-size: 14px; font-weight: 500; margin-top: 2px; }
+        .section-kicker {
+            font-size: 11px;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            color: var(--muted);
+            margin-bottom: 8px;
+        }
+        .section-title { font-size: clamp(28px, 3.5vw, 42px); margin-bottom: 20px; }
+        .about-grid { display: grid; grid-template-columns: 1.4fr 1fr; gap: 40px; align-items: start; }
+        .story p { margin: 0 0 16px; color: var(--muted); font-size: 16px; }
+        .highlights { display: grid; gap: 12px; }
+        .highlight-item {
+            background: var(--surface);
+            border: 1px solid var(--border);
+            border-left: 3px solid var(--accent);
+            border-radius: var(--card-radius);
+            padding: 14px 16px;
+        }
+        .highlight-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+        .highlight-val { font-size: 15px; font-weight: 600; margin-top: 3px; }
         .offerings-cats { display: grid; gap: 36px; margin-top: 28px; }
-        .cat-title { font-size: 14px; text-transform: uppercase; letter-spacing: 0.07em; color: var(--muted); margin: 0 0 14px; }
-        .items-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+        .cat-head {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            border-bottom: 1px solid var(--border);
+            padding-bottom: 8px;
+            margin-bottom: 14px;
+        }
+        .cat-title { font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.09em; color: var(--muted); margin: 0; }
+        .cat-count { font-size: 11px; color: var(--muted); }
+        .items-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
         .item-card {
             background: var(--surface);
             border: 1px solid var(--border);
-            border-radius: 8px;
+            border-radius: var(--card-radius);
             padding: 16px 18px;
+            transition: transform 0.25s ease, border-color 0.25s ease;
         }
-        .item-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+        .item-card:hover { transform: translateY(-2px); border-color: var(--ink); }
+        .item-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
         .item-name { font-weight: 600; font-size: 15px; }
-        .item-price { font-weight: 500; font-size: 14px; color: var(--accent); white-space: nowrap; }
+        .item-price {
+            font-weight: 600;
+            font-size: 12px;
+            color: var(--accent);
+            background: var(--subtle);
+            padding: 3px 10px;
+            border-radius: var(--btn-radius);
+            white-space: nowrap;
+        }
         .item-desc { font-size: 13px; color: var(--muted); margin-top: 6px; }
         .gallery-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 16px; margin-top: 24px; }
         .gallery-card {
             margin: 0;
             background: var(--surface);
             border: 1px solid var(--border);
-            border-radius: 8px;
+            border-radius: var(--card-radius);
             overflow: hidden;
         }
-        .gallery-card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; }
+        .gallery-media { overflow: hidden; }
+        .gallery-card img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; transition: transform 0.5s ease; }
+        .gallery-card:hover img { transform: scale(1.04); }
         .gallery-card figcaption { padding: 10px 14px; font-size: 13px; color: var(--muted); }
-        .contact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 20px; margin-top: 24px; }
+        .contact-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 16px; margin-top: 24px; }
         .contact-box {
             background: var(--surface);
             border: 1px solid var(--border);
-            border-radius: 8px;
+            border-radius: var(--card-radius);
             padding: 20px;
         }
-        .contact-box h3 { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); margin: 0 0 8px; }
+        .contact-box h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); margin: 0 0 8px; }
         .contact-box p, .contact-box li { font-size: 15px; margin: 0; }
+        .contact-box a.contact-link { color: var(--ink); text-decoration: none; border-bottom: 1px solid var(--border); }
         .contact-box ul { list-style: none; padding: 0; margin: 0; display: grid; gap: 4px; }
         .social-list { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 8px; }
         .social-link {
@@ -224,10 +445,13 @@
             background: var(--bg);
             color: var(--ink);
             text-decoration: none;
-            padding: 6px 12px;
-            border-radius: 6px;
+            padding: 6px 14px;
+            border-radius: var(--btn-radius);
             font-size: 13px;
+            font-weight: 500;
+            transition: border-color 0.2s ease;
         }
+        .social-link:hover { border-color: var(--ink); }
         footer {
             border-top: 1px solid var(--border);
             padding: 28px 0;
@@ -238,10 +462,32 @@
             flex-wrap: wrap;
             gap: 12px;
         }
+
+        [data-reveal] {
+            opacity: 0;
+            transform: translateY(16px);
+            transition: opacity var(--reveal-duration) var(--reveal-ease), transform var(--reveal-duration) var(--reveal-ease);
+        }
+        [data-reveal].is-visible {
+            opacity: 1;
+            transform: translateY(0);
+        }
+        @keyframes gentleFloat {
+            0%, 100% { transform: translateY(0); }
+            50% { transform: translateY(calc(-1 * var(--float-px))); }
+        }
+        @keyframes pulseDot {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.45; transform: scale(0.85); }
+        }
+        @media (prefers-reduced-motion: reduce) {
+            [data-reveal] { opacity: 1; transform: none; transition: none; }
+            .hero-media, .glance-card, .eyebrow-dot { animation: none; }
+        }
         @media (max-width: 760px) {
             .hero-grid, .about-grid { grid-template-columns: 1fr; }
             nav { display: none; }
-            section { padding: 48px 0; }
+            section { padding: 52px 0; }
         }
     </style>
 </head>
@@ -255,6 +501,8 @@
         <a href="#top" class="brand">
             @if($logo)
                 <img src="{{ $logo->public_url }}" alt="{{ $businessName }} logo" />
+            @else
+                <span class="brand-mark">{{ strtoupper(mb_substr($businessName, 0, 1)) }}</span>
             @endif
             <span>{{ $businessName }}</span>
         </a>
@@ -262,7 +510,7 @@
             @if(!empty($about))<a href="#about">About</a>@endif
             @if(!empty($offerings['categories']))<a href="#offerings">{{ $offerings['heading'] ?? 'Offerings' }}</a>@endif
             @if(!empty($gallery['photos']))<a href="#gallery">Gallery</a>@endif
-            @if(!empty($contact))<a href="#contact">Contact</a>@endif
+            @if(!empty($contact))<a href="#contact" class="nav-pill">Contact</a>@endif
         </nav>
     </div>
 </header>
@@ -270,22 +518,52 @@
 <main id="top">
     @if($sections->has('hero'))
         <section>
+            <div class="hero-glow"></div>
+            @if($mood['gridBg'])
+                <div class="hero-dots"></div>
+            @endif
             <div class="container hero-grid">
-                <div>
+                <div data-reveal>
                     @if(!empty($hero['eyebrow']))
-                        <div class="eyebrow">{{ $hero['eyebrow'] }}</div>
+                        <div class="eyebrow">
+                            <span class="eyebrow-dot"></span>
+                            <span>{{ $hero['eyebrow'] }}</span>
+                        </div>
                     @endif
                     <h1 class="hero-title">{{ $hero['headline'] ?? $businessName }}</h1>
                     @if(!empty($hero['subheadline']))
                         <p class="hero-sub">{{ $hero['subheadline'] }}</p>
                     @endif
-                    @if(!empty($hero['primary_cta_label']))
-                        <a class="btn" href="{{ $hero['primary_cta_href'] ?? '#contact' }}">{{ $hero['primary_cta_label'] }}</a>
-                    @endif
+                    <div class="hero-actions">
+                        @if(!empty($hero['primary_cta_label']))
+                            <a class="btn" href="{{ $hero['primary_cta_href'] ?? '#contact' }}">
+                                <span>{{ $hero['primary_cta_label'] }}</span>
+                                <span aria-hidden="true">→</span>
+                            </a>
+                        @endif
+                        @if(!empty($contact))
+                            <a class="btn-ghost" href="#contact">Visit & Hours</a>
+                        @endif
+                    </div>
                 </div>
                 @if(!empty($hero['hero_image_url']))
-                    <div class="hero-media">
+                    <div class="hero-media" data-reveal>
                         <img src="{{ $hero['hero_image_url'] }}" alt="{{ $hero['hero_image_alt'] ?? $businessName }}" />
+                    </div>
+                @elseif(count($quickFacts) > 0)
+                    <div class="glance-card" data-reveal>
+                        <div class="glance-head">
+                            <span>At a Glance</span>
+                            <span>{{ $project->city ?: $mood['badge'] }}</span>
+                        </div>
+                        <div class="glance-list">
+                            @foreach($quickFacts as $qf)
+                                <div>
+                                    <div class="glance-label">{{ $qf['label'] }}</div>
+                                    <div class="glance-val">{{ $qf['value'] }}</div>
+                                </div>
+                            @endforeach
+                        </div>
                     </div>
                 @endif
             </div>
@@ -293,8 +571,9 @@
     @endif
 
     @if($sections->has('about'))
-        <section id="about">
+        <section id="about" data-reveal>
             <div class="container">
+                <div class="section-kicker">01 · Story</div>
                 <h2 class="section-title">{{ $about['heading'] ?? 'About' }}</h2>
                 <div class="about-grid">
                     <div class="story">
@@ -318,8 +597,9 @@
     @endif
 
     @if($sections->has('offerings') && !empty($offerings['categories']))
-        <section id="offerings">
+        <section id="offerings" data-reveal>
             <div class="container">
+                <div class="section-kicker">02 · Offerings</div>
                 <h2 class="section-title">{{ $offerings['heading'] ?? 'Offerings' }}</h2>
                 @if(!empty($offerings['intro']))
                     <p style="color: var(--muted); max-width: 60ch;">{{ $offerings['intro'] }}</p>
@@ -328,7 +608,10 @@
                     @foreach($offerings['categories'] as $cat)
                         <div>
                             @if(!empty($cat['name']))
-                                <h3 class="cat-title">{{ $cat['name'] }}</h3>
+                                <div class="cat-head">
+                                    <h3 class="cat-title">{{ $cat['name'] }}</h3>
+                                    <span class="cat-count">{{ count($cat['items'] ?? []) }} items</span>
+                                </div>
                             @endif
                             <div class="items-grid">
                                 @foreach($cat['items'] ?? [] as $item)
@@ -353,8 +636,9 @@
     @endif
 
     @if($sections->has('gallery') && !empty($gallery['photos']))
-        <section id="gallery">
+        <section id="gallery" data-reveal>
             <div class="container">
+                <div class="section-kicker">03 · Gallery</div>
                 <h2 class="section-title">{{ $gallery['heading'] ?? 'Gallery' }}</h2>
                 @if(!empty($gallery['intro']))
                     <p style="color: var(--muted);">{{ $gallery['intro'] }}</p>
@@ -362,7 +646,9 @@
                 <div class="gallery-grid">
                     @foreach($gallery['photos'] as $photo)
                         <figure class="gallery-card">
-                            <img src="{{ $photo['url'] }}" alt="{{ $photo['caption'] ?? $businessName }}" />
+                            <div class="gallery-media">
+                                <img src="{{ $photo['url'] }}" alt="{{ $photo['caption'] ?? $businessName }}" />
+                            </div>
                             @if(!empty($photo['caption']))
                                 <figcaption>{{ $photo['caption'] }}</figcaption>
                             @endif
@@ -374,8 +660,9 @@
     @endif
 
     @if($sections->has('contact'))
-        <section id="contact">
+        <section id="contact" data-reveal>
             <div class="container">
+                <div class="section-kicker">Visit & Connect</div>
                 <h2 class="section-title">{{ $contact['heading'] ?? 'Visit & Contact' }}</h2>
                 <div class="contact-grid">
                     @if(!empty($contact['address']))
@@ -388,8 +675,12 @@
                         <div class="contact-box">
                             <h3>Direct Contact</h3>
                             <ul>
-                                @if(!empty($contact['phone']))<li>{{ $contact['phone'] }}</li>@endif
-                                @if(!empty($contact['email']))<li>{{ $contact['email'] }}</li>@endif
+                                @if(!empty($contact['phone']))
+                                    <li><a class="contact-link" href="tel:{{ preg_replace('/[^+\d]/', '', $contact['phone']) }}">{{ $contact['phone'] }}</a></li>
+                                @endif
+                                @if(!empty($contact['email']))
+                                    <li><a class="contact-link" href="mailto:{{ $contact['email'] }}">{{ $contact['email'] }}</a></li>
+                                @endif
                             </ul>
                         </div>
                     @endif
@@ -426,8 +717,27 @@
 <div class="container">
     <footer>
         <span>© {{ date('Y') }} {{ $businessName }}</span>
-        <span>Built from verified business facts</span>
+        <span>Verified business profile</span>
     </footer>
 </div>
+
+<script>
+    (function () {
+        var els = document.querySelectorAll('[data-reveal]');
+        if (!('IntersectionObserver' in window)) {
+            els.forEach(function (el) { el.classList.add('is-visible'); });
+            return;
+        }
+        var obs = new IntersectionObserver(function (entries) {
+            entries.forEach(function (entry) {
+                if (entry.isIntersecting) {
+                    entry.target.classList.add('is-visible');
+                    obs.unobserve(entry.target);
+                }
+            });
+        }, { threshold: 0.12 });
+        els.forEach(function (el) { obs.observe(el); });
+    })();
+</script>
 </body>
 </html>
